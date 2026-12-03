@@ -282,6 +282,24 @@ async def start_restore(request: Request, photo: UploadFile = File(...), allow_p
     return _public(item)
 
 
+@app.post("/api/restores/{item_id}/again")
+async def restore_again(request: Request, item_id: str, allow_pause: bool = Form(False)):
+    """Put a restore that failed or was cancelled back in the queue; the photo is still kept."""
+    it = _item(request, item_id)
+    if it["kind"] != "restore" or it["state"] not in ("error", "cancelled"):
+        raise HTTPException(400, "Only a restore that did not finish can be tried again.")
+    if not comfy.enabled():
+        raise HTTPException(400, "AI restore is not set up on this server.")
+    _queue_limit(request)
+    ask = await _pause_check(allow_pause)
+    if ask:
+        return ask
+    it.pop("error", None)
+    it.update(allow_pause=allow_pause, progress=None)
+    jobs.submit(it)
+    return _public(it)
+
+
 # ---- frame tab -------------------------------------------------------------
 
 def _get(photo_id):

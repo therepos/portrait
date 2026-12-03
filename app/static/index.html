@@ -487,6 +487,14 @@ function renderList(boxId, emptyId, list) {
         if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
         if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
       }
+      if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
+        add("Try again", async () => {
+          const st = (m, e) => setStatus($("restoreStatus"), m, e);
+          const r = await postWithPause("api/restores/" + it.id + "/again", new FormData());
+          if (r.cancelled) return st("Cancelled.");
+          if (r.error) return st(r.error, true);
+          st("Back in the queue."); refresh();
+        }, true);
       if (active) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
       else add("Delete", async () => {
         if (!confirm("Delete this from the history?")) return;

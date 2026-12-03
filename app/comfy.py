@@ -8,6 +8,7 @@ Everything else, prompt included, comes from the workflow file.
 import asyncio
 import io
 import json
+import logging
 import os
 import random
 import time
@@ -29,6 +30,7 @@ SAMPLERS = {"KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvan
 SEEDS = SAMPLERS | {"RandomNoise"}
 MULTIPLE = 16  # the model works in 16-pixel steps
 MEGAPIXELS = float(os.environ.get("COMFYUI_MEGAPIXELS", "1.0"))
+log = logging.getLogger("portrait.comfy")
 
 
 class ComfyError(RuntimeError):
@@ -131,7 +133,8 @@ async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompt
             listener = asyncio.create_task(_listen(client_id, samplers, progress, on_progress))
             r = await http.post("/prompt", json={"prompt": wf, "client_id": client_id})
         except httpx.HTTPError as e:
-            raise ComfyError(f"Cannot reach ComfyUI ({e.__class__.__name__}).")
+            log.warning("cannot reach ComfyUI at %s: %r", URL, e)
+            raise ComfyError("Cannot reach ComfyUI. Check that it is running, then try again.")
         try:
             if r.status_code != 200:
                 detail = r.json().get("error", {}).get("message", r.text[:200]) if r.headers.get("content-type", "").startswith("application/json") else r.text[:200]
@@ -142,6 +145,9 @@ async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompt
             except (asyncio.CancelledError, ComfyError):
                 await _cancel(http, prompt_id)
                 raise
+            except httpx.HTTPError as e:
+                log.warning("lost ComfyUI at %s: %r", URL, e)
+                raise ComfyError("Lost the connection to ComfyUI. Check that it is running, then try again.")
         finally:
             listener.cancel()
 

@@ -98,3 +98,19 @@ def test_queue_limit(client, monkeypatch):
         store.create(owner, "restore", state="queued")
     r = c.post("/api/restores", files={"photo": ("a.png", b"x", "image/png")})
     assert r.status_code == 429 and "waiting" in r.json()["detail"]
+
+
+def test_failed_restore_can_be_tried_again(client, monkeypatch):
+    c = client(username="", password="")
+    monkeypatch.setattr(main.comfy, "enabled", lambda: True)
+
+    async def roomy():
+        return None
+    monkeypatch.setattr(main.comfy, "vram_free", roomy)
+    c.get("/api/items")
+    owner = c.cookies.get(main.COOKIE)
+    failed = store.create(owner, "restore", state="error", error="Cannot reach ComfyUI.", name="a.jpg")
+    r = c.post(f"/api/restores/{failed['id']}/again")
+    assert r.status_code == 200 and r.json()["state"] == "queued" and "error" not in r.json()
+    assert store.load(failed["id"])["state"] == "queued"
+    assert c.post(f"/api/restores/{failed['id']}/again").status_code == 400  # already waiting
