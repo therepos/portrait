@@ -114,7 +114,8 @@ def test_workflow_without_a_switch_is_left_alone():
 
 def test_quality_info_reads_the_workflow_file(wf_file):
     assert comfy.quality_info() == {"default": "fast", "steps": {"fast": 4, "best": 40},
-                                    "multiple": {"fast": 16, "best": 16}}
+                                    "multiple": {"fast": 16, "best": 16},
+                                    "labels": {"fast": "Fast", "best": "Best quality"}}
     wf_file(workflow(fast=False))
     assert comfy.quality_info()["default"] == "best"
     assert comfy.pick_quality("") == "best" and comfy.pick_quality("fast") == "fast"
