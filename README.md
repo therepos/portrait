@@ -127,8 +127,13 @@ example as a Portainer stack variable:
       AUTH_PASSWORD: ${PORTRAIT_PASSWORD:?set it in the stack}
 ```
 
-Forgot the password? Change `AUTH_PASSWORD` and restart the app; the sign-in page says so
-under *Forgot password?*.
+Once signed in, **Settings > Account > Change password** sets a new password from the
+page. It is kept as a salted scrypt hash in `DATA_DIR/password` (mode 600) and from then on
+replaces `AUTH_PASSWORD`; it signs out every other browser.
+
+Forgot the password? Delete `DATA_DIR/password` (if the password was changed in Settings)
+and sign in with `AUTH_PASSWORD`; to set another one there, change it and restart the
+app. The sign-in page says so under *Forgot password?*.
 
 Without a username and password the app only shows a *Setup needed* page. To run it
 with no sign-in, for example only on a home network, set `ALLOW_NO_LOGIN=true`; history is

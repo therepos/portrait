@@ -48,7 +48,7 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 | `app/keys.py` | Each account's own API keys, encrypted on disk (Fernet) |
 | `app/comfy.py` | ComfyUI client: picks the workflow, edits it (input, size, seed, quality), live step progress |
 | `app/gpu.py` / `app/broker.py` | App side / helper container that pauses systemd units over D-Bus |
-| `app/auth.py` | Single-account sign-in with signed cookies and lockout |
+| `app/auth.py` | Single-account sign-in with signed cookies and lockout; password changed in Settings (scrypt hash in `DATA_DIR/password`, overrides `AUTH_PASSWORD`) |
 | `app/store.py` | History items and settings on disk under `DATA_DIR` |
 | `app/static/` | `index.html` (the whole UI), `login.html`, `setup.html` |
 | `tests/` | pytest suite, also run in CI |

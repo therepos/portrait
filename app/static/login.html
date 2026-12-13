@@ -39,8 +39,10 @@
   <p id="error" role="alert"></p>
   <details>
     <summary>Forgot password?</summary>
-    <p class="note">The password is set by whoever runs this app, in the <code>AUTH_PASSWORD</code>
-      environment variable. Change it there and restart the app.</p>
+    <p class="note">Whoever runs this app can reset it: delete the file <code>password</code> in the
+      app's data folder (if the password was changed in Settings), then sign in with the
+      <code>AUTH_PASSWORD</code> environment variable. Change that variable and restart the app to set
+      another one.</p>
   </details>
 </form>
 <script>
