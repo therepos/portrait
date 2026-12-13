@@ -34,7 +34,7 @@
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
            display: grid; gap: 14px; }
   label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
-  input[type=text] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  input[type=text], input[type=password] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
                      border-radius: 8px; padding: 10px 12px; width: 100%; }
   input[type=file] { font: inherit; color: var(--text); }
   input[type=number], select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
@@ -97,6 +97,9 @@
   .choice input { margin: 3px 0 0; }
   .choice small { display: block; color: var(--muted); font-size: 13px; }
   .choice.off { opacity: .45; pointer-events: none; }
+  .choice.dim > input, .choice.dim > span > span { opacity: .45; }
+  .choice button { margin-top: 6px; }
+  dialog h2 { margin: 0; }
   .stickers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px;
           display: grid; gap: 6px; align-content: start; min-width: 0; }
@@ -117,6 +120,7 @@
     <button id="tabPortrait" role="tab" aria-selected="false">Frame</button>
     <button id="tabSticker" role="tab" aria-selected="false">Stickers</button>
     <span style="flex:1"></span>
+    <button id="openSettings" class="small">Settings</button>
     <button id="signOut" class="small" hidden>Sign out</button>
   </nav>
 
@@ -127,16 +131,13 @@
         <p class="muted">Sharpens blurry or small photos with AI. Add photos, check they are the right ones, then
           press <b>Restore</b>. You can leave this page while it works.</p>
       </div>
-      <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server.</p>
+      <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server. If you have an OpenRouter
+        account, you can add its API key in <a href="#" data-settings>Settings</a> to restore with a paid online model.</p>
       <label id="drop" class="drop">Tap to choose photos, or drop them here
         <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
       </label>
       <fieldset id="restoreQuality" class="choices" hidden>
         <legend>Model</legend>
-        <label class="choice"><input type="radio" name="restoreQuality" value="fast">
-          <span><span data-label="fast">Fast</span><small data-time="fast"></small></span></label>
-        <label class="choice"><input type="radio" name="restoreQuality" value="best">
-          <span><span data-label="best">Best quality</span><small data-time="best"></small></span></label>
       </fieldset>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
@@ -290,10 +291,6 @@
         </div>
         <fieldset id="stickerQuality" class="choices" hidden>
           <legend>Model</legend>
-          <label class="choice"><input type="radio" name="stickerQuality" value="fast">
-            <span><span data-label="fast">Fast</span><small data-time="fast"></small></span></label>
-          <label class="choice"><input type="radio" name="stickerQuality" value="best">
-            <span><span data-label="best">Best quality</span><small data-time="best"></small></span></label>
         </fieldset>
         <label class="switch"><input id="stickerBorder" type="checkbox" checked> White outline</label>
         <div class="row">
@@ -325,6 +322,31 @@
       <button value="ok" class="primary">Pause and continue</button>
       <button value="cancel">Cancel</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog">
+  <form method="dialog" style="display:grid;gap:14px">
+    <h2>OpenRouter</h2>
+    <p class="muted" style="margin:0">Restore photos and make stickers with a paid online model, using your own
+      OpenRouter account. Each picture you send this way goes to OpenRouter and the company that runs the model,
+      and OpenRouter charges your account for it.</p>
+    <p id="orKeyState" class="muted" style="margin:0"></p>
+    <label>API key
+      <input id="orKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>
+    <div class="row">
+      <button type="button" id="orKeySave" class="small primary">Save key</button>
+      <button type="button" id="orKeyRemove" class="small" hidden>Remove key</button>
+    </div>
+    <label>Model
+      <select id="orModel"></select></label>
+    <div id="orOther" class="row" hidden>
+      <input id="orModelOther" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="company/model"
+             style="width:auto">
+      <button type="button" id="orOtherSave" class="small">Use it</button>
+    </div>
+    <p id="orStatus" class="status" role="status"></p>
+    <div class="row"><button value="close">Done</button></div>
   </form>
 </dialog>
 
@@ -392,26 +414,55 @@ function askToPause(info) {
   }, { once: true }));
 }
 
-// ---- quality (Fast or Best), when the AI workflow has a switch for it ----
-const QUALITY_WORDS = { fast: "Fast", best: "Best quality" };
+// ---- model choice: Fast or Best on this server (when the workflow has a switch), or OpenRouter ----
+const QUALITY_WORDS = { fast: "Fast", best: "Best quality", openrouter: "OpenRouter" };
 const qualityWord = (q) => (config.quality && config.quality.labels && config.quality.labels[q]) || QUALITY_WORDS[q];
-function fillQuality(box, saved) {
-  const q = config.quality;
-  if (box === "restoreQuality") $(box).hidden = !q || !config.can_restore;
-  if (!q) return;
-  $(box).querySelectorAll("[data-label]").forEach((el) => { el.textContent = qualityWord(el.dataset.label); });
+const choicesShown = {};
+function modelChoices() {
+  const out = [], q = config.quality;
   const tip = { fast: "Can be a little soft.", best: "Sharpest result." };
-  $(box).querySelectorAll("[data-time]").forEach((el) => {
-    const t = minutes(q.seconds[el.dataset.time]);
-    el.textContent = t.charAt(0).toUpperCase() + t.slice(1) + " each. " + tip[el.dataset.time];
-  });
-  const pick = saved || q.default;
+  if (q && config.can_local) {
+    for (const k of ["fast", "best"]) {
+      const t = minutes(q.seconds[k]);
+      out.push({ value: k, label: qualityWord(k), tip: t.charAt(0).toUpperCase() + t.slice(1) + " each. " + tip[k] });
+    }
+  } else if (config.can_local) out.push({ value: "", label: "This server", tip: "" });
+  const o = config.openrouter;
+  if (o) out.push({ value: "openrouter", label: "OpenRouter · " + (o.model_name || o.model), off: !o.saved,
+    tip: o.saved ? "Online, paid by your OpenRouter account. The picture is sent to OpenRouter."
+                 : "A paid online model. Add your OpenRouter API key to use it." });
+  return out;
+}
+function fillQuality(box, saved) {
+  const list = modelChoices();
+  $(box).querySelectorAll("label").forEach((el) => el.remove());
+  for (const c of list) {
+    const lab = document.createElement("label");
+    lab.className = "choice" + (c.off ? " dim" : "");
+    const r = document.createElement("input");
+    r.type = "radio"; r.name = box; r.value = c.value; r.disabled = !!c.off;
+    const text = document.createElement("span"), name = document.createElement("span"), small = document.createElement("small");
+    name.textContent = c.label; small.textContent = c.tip;
+    text.append(name, small);
+    if (c.off) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "small"; b.textContent = "Add API key";
+      b.addEventListener("click", (e) => { e.preventDefault(); openSettings(); });
+      text.append(b);
+    }
+    lab.append(r, text);
+    $(box).append(lab);
+  }
+  const usable = list.filter((c) => !c.off).map((c) => c.value);
+  const dflt = config.quality ? config.quality.default : "";
+  const pick = usable.includes(saved) ? saved : usable.includes(dflt) ? dflt : usable[0];
   $(box).querySelectorAll("input").forEach((r) => { r.checked = r.value === pick; });
+  choicesShown[box] = list.length > 1 || (list.length === 1 && list[0].value === "openrouter");
+  if (box === "restoreQuality") $(box).hidden = !choicesShown[box] || !config.can_restore;
 }
 function chosenQuality(box) {
-  if (!config.quality) return "";
   const r = $(box).querySelector("input:checked");
-  return r ? r.value : config.quality.default;
+  return r ? r.value : "";
 }
 function rememberQuality(box, key) {
   $(box).addEventListener("change", () => { settings[key] = chosenQuality(box); saveSettings(); });
@@ -458,13 +509,15 @@ $("drop").addEventListener("drop", (e) => restoreFiles(e.dataTransfer.files));
 // ---- histories ----
 const phaseWords = { queued: "Waiting in queue", pausing: "Freeing the graphics card", loading: "Loading the AI model",
                      steps: "Restoring", finishing: "Finishing", cutting: "Cutting out",
+                     cloud: "Working on OpenRouter",
                      waiting: "Not started yet" };
 function describe(it) {
   if (it.state === "done" && it.kind === "sticker") return it.mode === "cartoon" ? (it.style || "Cartoon") :
     it.polish ? "Polished and cut out" : "Cut out";
   if (it.state === "done") return it.kind === "card" ? new Date(it.created * 1000).toLocaleString() :
     "Restored" + (it.seconds ? " in " + minutes(it.seconds).replace("about ", "") : "") +
-    (it.quality ? " · " + (it.model || QUALITY_WORDS[it.quality]) : "");
+    (it.quality === "openrouter" ? " · OpenRouter" + (it.model ? " · " + it.model : "") :
+     it.quality ? " · " + (it.model || QUALITY_WORDS[it.quality]) : "");
   if (it.state === WAITING) return phaseWords.waiting;
   if (it.state === "error") return it.error || "Failed";
   if (it.state === "cancelled") return "Cancelled";
@@ -481,6 +534,7 @@ function percent(it) {
   if (it.state === "running" && p.phase === "steps" && p.steps) return 15 + 80 * p.step / p.steps;
   if (it.state === "running" && p.phase === "finishing") return 97;
   if (it.state === "running" && p.phase === "cutting") return it.mode === "cartoon" || it.polish ? 98 : 50;
+  if (it.state === "running" && p.phase === "cloud") return 40;
   if (it.state === "running") return 8;
   if (it.state === "pausing") return 4;
   return 0;
@@ -532,8 +586,10 @@ function renderList(boxId, emptyId, list) {
         add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
         if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
         if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
-        if (it.kind === "restore" && it.quality === "fast" && config.quality && config.can_restore)
+        if (it.kind === "restore" && it.quality === "fast" && config.quality && config.can_local)
           add("Redo with " + qualityWord("best"), () => startRestores([it.id], "best"));
+        if (it.kind === "restore" && it.quality !== "openrouter" && config.openrouter && config.openrouter.saved)
+          add("Redo with OpenRouter", () => startRestores([it.id], "openrouter"));
       }
       if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
         add("Try again", () => startRestores([it.id]), true);
@@ -586,7 +642,8 @@ function polishing() { return stickerMode() === "cutout" && config.can_cartoon &
 function showStickerForm() {
   $("cartoonBox").hidden = stickerMode() !== "cartoon";
   $("polishBox").hidden = !(stickerMode() === "cutout" && config.can_cartoon);
-  $("stickerQuality").hidden = !(config.quality && config.can_cartoon && (stickerMode() === "cartoon" || polishing()));
+  $("stickerQuality").hidden = !(choicesShown.stickerQuality && config.can_cartoon &&
+                                 (stickerMode() === "cartoon" || polishing()));
   $("stickerPhoto").parentElement.hidden = !!sticker.from;
   $("stickerFrom").hidden = !sticker.from;
   if (sticker.from) $("stickerFromName").textContent = "Restored photo: " + (sticker.from.name || "photo");
@@ -1058,7 +1115,7 @@ $("save").addEventListener("click", async () => {
 });
 
 // ---- start ----
-const configLoaded = fetch("api/config").then((r) => r.json()).then((c) => {
+function applyConfig(c) {
   Object.assign(config, c);
   $("save").hidden = !c.can_save;
   $("restoreOff").hidden = c.can_restore;
@@ -1067,13 +1124,95 @@ const configLoaded = fetch("api/config").then((r) => r.json()).then((c) => {
   $("stickerSaveAll").hidden = !c.can_save;
   $("stickerOff").hidden = c.can_cutout;
   $("stickerForm").hidden = !c.can_cutout;
-  if (!c.can_cartoon) {
-    $("choiceCartoon").classList.add("off");
-    $("choiceCartoon").querySelector("small").textContent = "Needs AI (ComfyUI), which is not set up on this server.";
-    document.querySelector('input[name=mode][value=cutout]').checked = true;
-  }
+  const cartoonNote = $("choiceCartoon").querySelector("small");
+  if (!cartoonNote.dataset.text) cartoonNote.dataset.text = cartoonNote.textContent;
+  $("choiceCartoon").classList.toggle("off", !c.can_cartoon);
+  cartoonNote.textContent = c.can_cartoon ? cartoonNote.dataset.text :
+    "Needs AI, which is not set up on this server. With an OpenRouter account, add its API key in Settings.";
+  if (!c.can_cartoon) document.querySelector('input[name=mode][value=cutout]').checked = true;
   showStickerForm();
   if (c.user) $("signOut").title = "Signed in as " + c.user;
+}
+const configLoaded = fetch("api/config").then((r) => r.json()).then(applyConfig);
+async function reloadConfig() {
+  const res = await fetch("api/config");
+  if (!res.ok) return;
+  applyConfig(await res.json());
+  fillQuality("restoreQuality", settings.restore_quality);
+  fillQuality("stickerQuality", settings.sticker_quality);
+  showStickerForm();
+  refresh();
+}
+
+// ---- settings: this account's own OpenRouter key and model ----
+const orStatus = (m, e) => setStatus($("orStatus"), m, e);
+let orModels = [];
+function fillOpenRouter() {
+  const o = config.openrouter || {};
+  $("orKeyState").textContent = o.saved ? "A key ending in " + o.hint + " is saved for your account. Enter a new one to replace it." :
+    o.unreadable ? "Your saved key can't be read any more (the server's secret changed). Enter it again." :
+    "No key saved yet. You can create one at openrouter.ai/keys. It is kept encrypted on this server and never shown again.";
+  $("orKeyRemove").hidden = !(o.saved || o.unreadable);
+  const sel = $("orModel");
+  sel.innerHTML = "";
+  for (const m of orModels) sel.append(new Option(m.name + (m.id === o.default_model ? " (suggested)" : ""), m.id));
+  if (o.model && !orModels.some((m) => m.id === o.model)) sel.prepend(new Option(o.model_name || o.model, o.model));
+  sel.append(new Option("Other model…", "other"));
+  sel.value = o.model;
+  $("orOther").hidden = true;
+}
+async function openSettings() {
+  orStatus(""); $("orKey").value = "";
+  fillOpenRouter();
+  if (!$("settingsDialog").open) $("settingsDialog").showModal();
+  try {
+    const res = await fetch("api/openrouter");
+    if (!res.ok) return;
+    const data = await res.json();
+    orModels = data.models || [];
+    delete data.models;
+    config.openrouter = data;
+    fillOpenRouter();
+    if (!orModels.length) orStatus("Couldn't load OpenRouter's list of models. You can still type a model name under Other model.");
+  } catch {}
+}
+async function orSaved(res, msg) {
+  if (!res.ok) return orStatus(await errorText(res), true);
+  config.openrouter = await res.json();
+  fillOpenRouter();
+  orStatus(msg);
+  await reloadConfig();
+}
+$("openSettings").addEventListener("click", openSettings);
+document.querySelectorAll("[data-settings]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); openSettings(); }));
+$("orKeySave").addEventListener("click", async () => {
+  const key = $("orKey").value.trim();
+  if (!key) return orStatus("Paste your OpenRouter API key first.", true);
+  orStatus("Checking the key with OpenRouter…");
+  const res = await fetch("api/openrouter/key", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                                  body: JSON.stringify({ key }) });
+  if (res.ok) $("orKey").value = "";
+  await orSaved(res, "Saved. OpenRouter is now a choice under Model on the Restore and Stickers tabs.");
+});
+$("orKey").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("orKeySave").click(); } });
+$("orKeyRemove").addEventListener("click", async () => {
+  if (!confirm("Remove your OpenRouter API key from this server?")) return;
+  for (const k of ["restore_quality", "sticker_quality"]) if (settings[k] === "openrouter") settings[k] = "";
+  await orSaved(await fetch("api/openrouter/key", { method: "DELETE" }), "Key removed.");
+});
+async function orSetModel(model) {
+  const res = await fetch("api/openrouter/model", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                                   body: JSON.stringify({ model }) });
+  await orSaved(res, "Model saved.");
+}
+$("orModel").addEventListener("change", () => {
+  if ($("orModel").value === "other") { $("orOther").hidden = false; $("orModelOther").focus(); return; }
+  orSetModel($("orModel").value);
+});
+$("orModelOther").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("orOtherSave").click(); } });
+$("orOtherSave").addEventListener("click", () => {
+  const m = $("orModelOther").value.trim();
+  if (m) orSetModel(m);
 });
 $("signOut").addEventListener("click", async () => {
   await fetch("api/logout", { method: "POST" });

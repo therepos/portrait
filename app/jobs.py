@@ -1,6 +1,7 @@
 """Job queues: AI work (restores and cartoon stickers) runs one at a time on the GPU;
-plain sticker cut-outs run in a second, quick queue on the CPU. Progress and
-results are kept on disk.
+plain sticker cut-outs run in a second, quick queue on the CPU, and AI work sent to
+OpenRouter in a third queue that never touches the GPU. Progress and results are kept
+on disk.
 
 Uploaded restores wait (state "waiting") until the person starts them; only
 "queued" items run. A paused GPU service stays paused across back-to-back AI jobs
@@ -13,18 +14,20 @@ import time
 
 from PIL import Image
 
-from . import card, comfy, gpu, sticker, store
+from . import card, comfy, gpu, keys, openrouter, sticker, store
 
 log = logging.getLogger("portrait.jobs")
 STATS = store.DATA_DIR / "stats.json"
 
 _wake = asyncio.Event()       # AI queue
 _cpu_wake = asyncio.Event()   # cut-out queue
+_cloud_wake = asyncio.Event()  # OpenRouter queue
 _running: dict = {}      # item id -> asyncio task of the restore in progress
 _lease = None            # GPU pause held while the queue is busy
 # seconds, refined as restores run; "step.fast" and the like are kept per quality, as
 # the fast mode loads another model part and runs each step quicker
-_stats = {"load": 60.0, "step": 7.0, "finish": 15.0, "pause": 20.0}
+_stats = {"load": 60.0, "step": 7.0, "finish": 15.0, "pause": 20.0, "cloud": 60.0}
+CLOUD = "openrouter"  # the quality value of a job sent to OpenRouter
 
 
 def _load_stats():
@@ -51,6 +54,8 @@ def _learn(key, seconds, quality=None):
 
 def typical(quality=None, steps=None):
     """Rough seconds for one AI job from start to finish."""
+    if quality == CLOUD:
+        return _stats["cloud"]
     steps = steps or comfy.steps_for(quality) or 40
     return _stat("load", quality) + steps * _stat("step", quality) + _stat("finish", quality)
 
@@ -62,6 +67,8 @@ def estimate(item):
     steps = p.get("steps") or item.get("steps") or comfy.steps_for(q) or 40
     phase = item["state"] if item["state"] in ("queued", "pausing") else p.get("phase", "queued")
     since = time.time() - p.get("phase_started", time.time())
+    if q == CLOUD and phase not in ("queued", "cutting"):
+        return max(5, _stats["cloud"] - since)
     if phase == "cutting":
         return 5
     if phase == "steps":
@@ -77,18 +84,31 @@ def estimate(item):
     return left
 
 
-def on_gpu(item):
+def uses_ai(item):
     return item["kind"] == "restore" or (item["kind"] == "sticker" and
                                          (item.get("mode") == "cartoon" or bool(item.get("polish"))))
+
+
+def on_cloud(item):
+    return uses_ai(item) and item.get("quality") == CLOUD
+
+
+def on_gpu(item):
+    return uses_ai(item) and not on_cloud(item)
+
+
+def lane(item):
+    """Which queue runs the item: "gpu", "cloud" or "cpu"."""
+    return "cloud" if on_cloud(item) else "gpu" if on_gpu(item) else "cpu"
 
 
 def with_eta(items):
     """Add eta_seconds to unfinished items, counting the queue ahead of each."""
     out = {}
-    for gpu_queue, cost in ((True, estimate), (False, lambda i: 10.0)):
+    for queue, cost in (("gpu", estimate), ("cloud", estimate), ("cpu", lambda i: 10.0)):
         ahead = 0.0
         for i in store.all_items():
-            if i["state"] not in store.FINAL and i["state"] != store.WAITING and on_gpu(i) == gpu_queue:
+            if i["state"] not in store.FINAL and i["state"] != store.WAITING and lane(i) == queue:
                 own = cost(i)
                 out[i["id"]] = round(ahead + own)
                 ahead += own
@@ -99,13 +119,16 @@ def with_eta(items):
 
 
 def submit(item):
-    if on_gpu(item):
+    if on_cloud(item):
+        item["steps"] = None
+        item.setdefault("model", item.get("cloud_model"))
+    elif on_gpu(item):
         item["quality"] = comfy.pick_quality(item.get("quality"))
         item["steps"] = comfy.steps_for(item["quality"])
         item["model"] = comfy.label_for(item["quality"])  # as named when it ran
     item["state"] = "queued"
     store.save(item)
-    (_wake if on_gpu(item) else _cpu_wake).set()
+    {"gpu": _wake, "cloud": _cloud_wake, "cpu": _cpu_wake}[lane(item)].set()
 
 
 async def cancel(item_id):
@@ -165,6 +188,25 @@ async def _ensure_gpu(item):
     return True
 
 
+async def _cloud(item, picture, size, prompts, resolution):
+    """Run one AI job on OpenRouter with the owner's key; no GPU involved."""
+    _set(item, state="running", progress={"phase": "cloud", "phase_started": time.time()})
+    started = time.monotonic()
+    prompt, avoid = prompts or (openrouter.RESTORE_PROMPT, "")
+    result = await openrouter.edit(keys.get(item["owner"], "openrouter"), item.get("cloud_model"),
+                                   picture, prompt, size, avoid, resolution)
+    _learn("cloud", time.monotonic() - started)
+    item["model"] = openrouter.cached_name(item.get("cloud_model"), item.get("model"))  # as named when it ran
+    return result
+
+
+async def _ai(item, picture, size, prompts=None, resolution="1K"):
+    """Run one AI job, on OpenRouter or on ComfyUI; None if the GPU couldn't be made free."""
+    if on_cloud(item):
+        return await _cloud(item, picture, size, prompts, resolution)
+    return await _comfy(item, picture, size, prompts)
+
+
 async def _comfy(item, picture, size, prompts=None):
     """Run one AI job with live progress; None if the GPU couldn't be made free."""
     if not await _ensure_gpu(item):
@@ -201,6 +243,15 @@ async def _comfy(item, picture, size, prompts=None):
 async def _restore(item):
     source = store.get_image(item, "source.png")
     target = tuple(item["target_size"])
+    if on_cloud(item):  # the model picks its own working size; the result is fitted to the target
+        started = time.time()
+        picture = source.copy()
+        picture.thumbnail((2048, 2048), Image.LANCZOS)
+        result = await _ai(item, picture, target, resolution="2K")
+        store.put_image(item, "result.png", result)
+        store.put_thumb(item, result)
+        _set(item, state="done", seconds=round(time.time() - started), progress=None)
+        return
     size = comfy.model_size(*target, item.get("quality"))
     # the model's shape at target width; the extra rows at the bottom are trimmed
     fit = (target[0], round(target[0] * size[1] / size[0]))
@@ -229,7 +280,7 @@ async def _sticker(item):
     if item.get("mode") == "cartoon":
         size = comfy.model_size(*source.size, item.get("quality"))
         picture = source.resize(size, Image.LANCZOS) if source.width >= size[0] else source
-        drawn = await _comfy(item, picture, size, (item["prompt"], item.get("avoid", "")))
+        drawn = await _ai(item, picture, size, (item["prompt"], item.get("avoid", "")))
         if drawn is None:
             return
         store.put_image(item, "drawn.png", drawn)
@@ -238,7 +289,7 @@ async def _sticker(item):
     elif item.get("polish"):  # a cartoon redrawn crisp by the AI first, then cut out as usual
         size = comfy.model_size(*source.size, item.get("quality"))
         picture = source.resize(size, Image.LANCZOS) if source.width >= size[0] else source
-        drawn = await _comfy(item, picture, size, (item["prompt"], item.get("avoid", "")))
+        drawn = await _ai(item, picture, size, (item["prompt"], item.get("avoid", "")))
         if drawn is None:
             return
         store.put_image(item, "drawn.png", drawn)
@@ -256,7 +307,8 @@ async def _run(item):
         await (_restore(item) if item["kind"] == "restore" else _sticker(item))
     except asyncio.CancelledError:
         _set(item, state="cancelled", progress=None)
-    except (comfy.ComfyError, gpu.PauseError, sticker.StickerError, card.NoFaceError) as e:
+    except (comfy.ComfyError, openrouter.OpenRouterError, gpu.PauseError, sticker.StickerError,
+            card.NoFaceError) as e:
         _set(item, state="error", error=str(e), progress=None)
     except Exception as e:
         log.exception("%s %s failed", item["kind"], item["id"])
@@ -272,10 +324,11 @@ async def _release_gpu():
         _lease = None
 
 
-async def _queue(gpu_queue, wake):
+async def _queue(name, wake):
     """Run queued items of one queue, oldest first, one at a time."""
+    gpu_queue = name == "gpu"
     while True:
-        queue = [i for i in store.all_items() if i["state"] == "queued" and on_gpu(i) == gpu_queue]
+        queue = [i for i in store.all_items() if i["state"] == "queued" and lane(i) == name]
         if not queue:
             if gpu_queue:
                 await _release_gpu()
@@ -306,7 +359,7 @@ async def worker():
     for item in store.all_items():  # restart: run anything that was queued or interrupted
         if item["state"] not in store.FINAL and item["state"] != store.WAITING:
             submit(item)
-    await asyncio.gather(_queue(True, _wake), _queue(False, _cpu_wake))
+    await asyncio.gather(_queue("gpu", _wake), _queue("cpu", _cpu_wake), _queue("cloud", _cloud_wake))
 
 
 async def cleanup():

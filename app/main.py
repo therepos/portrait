@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, card, comfy, fonts, gpu, jobs, sticker, store
+from . import auth, card, comfy, fonts, gpu, jobs, keys, openrouter, sticker, store
 
 STATIC = Path(__file__).resolve().parent / "static"
 SAVE_DIR = Path(os.environ["SAVE_DIR"]) if os.environ.get("SAVE_DIR") else None
@@ -110,6 +110,7 @@ async def login(request: Request, username: str = Form(""), password: str = Form
         if item["owner"] == request.state.browser:
             item["owner"] = owner
             store.save(item)
+    keys.move(request.state.browser, owner)
     value, max_age = auth.make_session(username)
     response = JSONResponse({"ok": True})
     response.set_cookie(auth.COOKIE, value, max_age=max_age, httponly=True, samesite="lax", secure=_https(request))
@@ -155,11 +156,22 @@ def _qualities():
             "seconds": {q: round(jobs.typical(q)) for q in comfy.QUALITIES}}
 
 
+def _cloud_key(request):
+    """The account's OpenRouter key, or None."""
+    return keys.get(_owner(request), "openrouter")
+
+
+def _can_ai(request):
+    return comfy.enabled() or _cloud_key(request) is not None
+
+
 @app.get("/api/config")
 def config(request: Request):
-    return {"can_save": SAVE_DIR is not None, "can_restore": comfy.enabled(), "can_pause": gpu.enabled(),
-            "can_cutout": sticker.available(), "can_cartoon": sticker.available() and comfy.enabled(),
-            "quality": _qualities(),
+    can_ai = _can_ai(request)
+    return {"can_save": SAVE_DIR is not None, "can_restore": can_ai, "can_local": comfy.enabled(),
+            "can_pause": gpu.enabled(), "can_cutout": sticker.available(),
+            "can_cartoon": sticker.available() and can_ai,
+            "quality": _qualities(), "openrouter": _cloud_public(request),
             "retention_days": store.RETENTION_DAYS, "auth": auth.enabled(), "user": request.state.user}
 
 
@@ -280,13 +292,29 @@ def _restore_target(w, h):
 
 
 def _quality(value):
-    return value if value in comfy.QUALITIES else None
+    return value if value in (*comfy.QUALITIES, jobs.CLOUD) else None
+
+
+def _ai_check(request, quality, what="AI restore"):
+    """Raise unless the chosen kind of AI can run for this account; returns the extra item
+    fields an OpenRouter job needs."""
+    if quality == jobs.CLOUD:
+        if _cloud_key(request) is None:
+            raise HTTPException(400, "Add your OpenRouter API key in Settings first.")
+        s = store.get_settings(_owner(request))
+        model = s["openrouter_model"] or openrouter.DEFAULT_MODEL
+        return {"cloud_model": model, "model": openrouter.cached_name(model, s["openrouter_model_name"]
+                                                                     if s["openrouter_model"] else "")}
+    if not comfy.enabled():
+        raise HTTPException(400, f"{what} is not set up on this server. You can pick OpenRouter in Settings "
+                                 "if you have an OpenRouter API key.")
+    return {}
 
 
 @app.post("/api/restores")
 async def add_restore(request: Request, photo: UploadFile = File(...)):
     """Add a photo to the Restore list. It waits there until the person starts it."""
-    if not comfy.enabled():
+    if not _can_ai(request):
         raise HTTPException(400, "AI restore is not set up on this server.")
     _queue_limit(request)
     im = await _read_upload(photo)
@@ -316,8 +344,8 @@ async def start_restores(request: Request, ids: str = Form(""), quality: str = F
 
     A waiting photo starts; a failed or cancelled one is tried again; a finished one is
     restored again as a new item, keeping the first result."""
-    if not comfy.enabled():
-        raise HTTPException(400, "AI restore is not set up on this server.")
+    quality = _quality(quality)
+    extra = _ai_check(request, quality)
     mine = store.for_owner(_owner(request))
     if ids:
         wanted = [i for i in ids.split(",") if i]
@@ -331,15 +359,16 @@ async def start_restores(request: Request, ids: str = Form(""), quality: str = F
     if any(i["state"] not in (store.WAITING, "error", "cancelled", "done") for i in picked):
         raise HTTPException(400, "That photo is already being restored.")
     _queue_limit(request, sum(i["state"] != store.WAITING for i in picked))
-    ask = await _pause_check(allow_pause)
+    ask = None if quality == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
     started = []
     for it in picked:
         if it["state"] == "done":
             it = await _copy_restore(request, it)
-        it.pop("error", None)
-        it.update(allow_pause=allow_pause, progress=None, quality=_quality(quality))
+        for key in ("error", "model", "cloud_model"):
+            it.pop(key, None)
+        it.update(allow_pause=allow_pause, progress=None, quality=quality, **extra)
         jobs.submit(it)
         started.append(it)
     return {"items": [_public(i) for i in started]}
@@ -492,8 +521,9 @@ async def _sticker_source(request, photo, item):
 
 def _polish_fields(request, allow_pause, quality=""):
     p = store.get_settings(_owner(request))["polish_prompt"]
+    quality = _quality(quality)
     return {"polish": True, "prompt": p["prompt"], "avoid": p.get("avoid", ""), "allow_pause": allow_pause,
-            "quality": _quality(quality)}
+            "quality": quality, **_ai_check(request, quality, "AI polishing")}
 
 
 def _style(request, index):
@@ -524,27 +554,30 @@ async def start_sticker(request: Request, photo: UploadFile | None = File(None),
     if mode == "cutout":
         im.thumbnail((STICKER_SOURCE_SIDE, STICKER_SOURCE_SIDE), card.Image.LANCZOS)
         if polish:
-            if not comfy.enabled():
+            if _quality(quality) != jobs.CLOUD and not comfy.enabled():
                 raise HTTPException(400, "AI polishing is not set up on this server. Turn off \"Polish with AI\".")
-            ask = await _pause_check(allow_pause)
+            _ai_check(request, _quality(quality), "AI polishing")
+            ask = None if _quality(quality) == jobs.CLOUD else await _pause_check(allow_pause)
             if ask:
                 return ask
         made = [await _new_sticker(request, im, name, mode="cutout", border=border,
                                    **(_polish_fields(request, allow_pause, quality) if polish else {}))]
         return {"items": [_public(i) for i in made]}
-    if not comfy.enabled():
+    quality = _quality(quality)
+    if quality != jobs.CLOUD and not comfy.enabled():
         raise HTTPException(400, "AI cartoons are not set up on this server. Try \"Just cut it out\".")
+    extra = _ai_check(request, quality, "AI cartoons")
     try:
         head = await run_in_threadpool(sticker.head_crop, im)
     except card.NoFaceError:
         raise HTTPException(422, "No face found. For a cartoon or drawing, choose \"Just cut it out\".")
-    ask = await _pause_check(allow_pause)
+    ask = None if quality == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
     s = _style(request, style)
     made = [await _new_sticker(request, head, name, mode="cartoon", border=border, style=s["name"],
                                prompt=s["prompt"], avoid=s.get("avoid", ""), allow_pause=allow_pause,
-                               quality=_quality(quality))
+                               quality=quality, **extra)
             for _ in range(versions)]
     return {"items": [_public(i) for i in made]}
 
@@ -555,17 +588,16 @@ async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form
     it = _item(request, item_id)
     if it["kind"] != "sticker" or not (it.get("mode") == "cartoon" or it.get("polish")):
         raise HTTPException(400, "Only stickers made with AI can be tried again.")
-    if not comfy.enabled():
-        raise HTTPException(400, "AI is not set up on this server.")
+    quality = _quality(quality) or it.get("quality")
+    extra = _ai_check(request, quality, "AI")
     _queue_limit(request)
-    ask = await _pause_check(allow_pause)
+    ask = None if quality == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
     im = await run_in_threadpool(store.get_image, it, "source.png")
     keep = {k: it[k] for k in ("mode", "style", "polish") if k in it}
     new = await _new_sticker(request, im, it["name"], border=it.get("border", True), prompt=it["prompt"],
-                             avoid=it.get("avoid", ""), allow_pause=allow_pause,
-                             quality=_quality(quality) or it.get("quality"), **keep)
+                             avoid=it.get("avoid", ""), allow_pause=allow_pause, quality=quality, **keep, **extra)
     return _public(new)
 
 
@@ -575,15 +607,13 @@ async def sticker_polish(request: Request, item_id: str, allow_pause: bool = For
     it = _item(request, item_id)
     if it["kind"] != "sticker" or it.get("mode") != "cutout" or it.get("polish"):
         raise HTTPException(400, "Only plain cut-outs can be polished.")
-    if not comfy.enabled():
-        raise HTTPException(400, "AI polishing is not set up on this server.")
+    fields = _polish_fields(request, allow_pause, quality)
     _queue_limit(request)
-    ask = await _pause_check(allow_pause)
+    ask = None if fields["quality"] == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
     im = await run_in_threadpool(store.get_image, it, "source.png")
-    new = await _new_sticker(request, im, it["name"], mode="cutout", border=it.get("border", True),
-                             **_polish_fields(request, allow_pause, quality))
+    new = await _new_sticker(request, im, it["name"], mode="cutout", border=it.get("border", True), **fields)
     return _public(new)
 
 
@@ -634,6 +664,68 @@ def stickers_save(request: Request):
     except OSError:
         raise HTTPException(500, f"Cannot write to the save folder ({SAVE_DIR}). Check it exists and is writable by user 1000.")
     return {"added": added, "folder": "stickers"}
+
+
+# ---- OpenRouter (each account's own key) -----------------------------------
+
+def _cloud_public(request):
+    """What the page may know: whether a key is saved (and its last four characters),
+    never the key itself; and the chosen model."""
+    saved = keys.info(_owner(request), "openrouter")
+    s = store.get_settings(_owner(request))
+    model = s["openrouter_model"] or openrouter.DEFAULT_MODEL
+    return {"saved": bool(saved and saved["readable"]), "hint": saved["hint"] if saved else "",
+            "unreadable": bool(saved and not saved["readable"]),
+            "model": model, "model_name": openrouter.cached_name(model, s["openrouter_model_name"]
+                                                                 if s["openrouter_model"] else ""),
+            "default_model": openrouter.DEFAULT_MODEL}
+
+
+@app.get("/api/openrouter")
+async def openrouter_info(request: Request):
+    """The key's state, the chosen model and the models that can edit a picture."""
+    listed = await openrouter.models(_cloud_key(request))
+    return {**_cloud_public(request), "models": [{"id": m["id"], "name": m["name"]} for m in listed]}
+
+
+@app.put("/api/openrouter/key")
+async def openrouter_key(request: Request):
+    """Check the key with OpenRouter, then keep it (encrypted) for this account."""
+    body = await request.json()
+    key = str(body.get("key") or "").strip()
+    if not openrouter.valid_key(key):
+        raise HTTPException(400, "That doesn't look like an OpenRouter API key. Copy it again from openrouter.ai/keys.")
+    try:
+        await openrouter.check_key(key)
+    except openrouter.OpenRouterError as e:
+        raise HTTPException(400, str(e))
+    keys.put(_owner(request), "openrouter", key)
+    return _cloud_public(request)
+
+
+@app.delete("/api/openrouter/key")
+def openrouter_forget(request: Request):
+    keys.remove(_owner(request), "openrouter")
+    s = store.get_settings(_owner(request))
+    for key in ("restore_quality", "sticker_quality"):  # back to the server's own model
+        if s[key] == jobs.CLOUD:
+            s[key] = ""
+    store.put_settings(_owner(request), s)
+    return _cloud_public(request)
+
+
+@app.put("/api/openrouter/model")
+async def openrouter_model(request: Request):
+    body = await request.json()
+    model = str(body.get("model") or "").strip()
+    if model and not openrouter.valid_model(model):
+        raise HTTPException(400, "A model name looks like company/model, for example " + openrouter.DEFAULT_MODEL + ".")
+    s = store.get_settings(_owner(request))
+    info = await openrouter.model_info(model, _cloud_key(request)) if model else None
+    s["openrouter_model"] = "" if model == openrouter.DEFAULT_MODEL else model
+    s["openrouter_model_name"] = info["name"] if info else model
+    store.put_settings(_owner(request), s)
+    return _cloud_public(request)
 
 
 # ---- layouts, fonts, settings ----------------------------------------------
@@ -705,7 +797,7 @@ async def put_settings(request: Request):
     if isinstance(body.get("sticker_border"), bool):
         s["sticker_border"] = body["sticker_border"]
     for key in ("restore_quality", "sticker_quality"):
-        if body.get(key) in ("", *comfy.QUALITIES):
+        if body.get(key) in ("", *comfy.QUALITIES, jobs.CLOUD):
             s[key] = body[key]
     if isinstance(body.get("sticker_polish"), bool):
         s["sticker_polish"] = body["sticker_polish"]

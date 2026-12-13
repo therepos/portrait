@@ -2,7 +2,8 @@
 
 A small self-hosted web app with three tools:
 
-- **Restore:** sharpens blurry or small photos with AI (through your ComfyUI).
+- **Restore:** sharpens blurry or small photos with AI (through your ComfyUI, or a paid
+  OpenRouter model with each person's own API key).
 - **Frame:** finds the face and frames the photo for a layout (Pinterest pin, Instagram
   post, story, profile picture, the original card, or your own size). Drag and zoom to
   adjust, and optionally add a white caption strip reading `date | name`.
@@ -161,6 +162,9 @@ card); custom sizes are interpolated from their shape.
 | `MAX_UPLOAD_MB` | `40` | Largest accepted upload |
 | `MAX_PHOTOS` | `20` | Uploaded photos kept in memory for re-rendering |
 | `STICKER_MODELS` | `/models` | Folder holding `isnet-anime.onnx` (included in the image) |
+| `PORTRAIT_SECRET_KEY` | unset | Secret that encrypts saved OpenRouter keys; unset, a random one is kept in `DATA_DIR/keys.secret` |
+| `OPENROUTER_MODEL` | `google/gemini-3-pro-image` | Model suggested until a person picks another |
+| `OPENROUTER_TIMEOUT` | `300` | Seconds to wait for one OpenRouter picture |
 
 ## AI restore with ComfyUI
 
@@ -209,6 +213,37 @@ workflow says, and fetched over its API.
 
 Restoring needs enough free GPU memory for the model; if another program holds the
 card, ComfyUI reports out of memory and the app shows that.
+
+## AI with OpenRouter (optional, paid)
+
+Anyone signed in can restore photos and make AI stickers with a paid online model through
+their own [OpenRouter](https://openrouter.ai) account, with or without ComfyUI:
+
+1. **Settings** (top right) > paste an OpenRouter API key > **Save key**. The app checks it
+   with OpenRouter first. It is saved for that account (or browser, without sign-in) and
+   kept across restarts and updates.
+2. Pick a **Model** there. The list holds OpenRouter's image models that can edit a
+   picture; **Other model…** takes any `company/model` name. The suggested default is
+   *Nano Banana Pro* (`google/gemini-3-pro-image`), which keeps faces and details faithful
+   and takes any photo shape.
+3. On the Restore and Stickers tabs, **OpenRouter** is then a choice under **Model**
+   (before a key is saved it is shown greyed out with **Add API key**).
+
+Jobs sent to OpenRouter run in their own queue: they never wait for or pause the graphics
+card. The photo leaves your server, to OpenRouter and the company that runs the model, and
+OpenRouter charges the key's account for each picture. Restores use a built-in "restore,
+change nothing" prompt; stickers use the sticker style or polish text, with the "avoid" text
+added to it. The result is fitted to the photo's shape (the closest aspect ratio the model
+offers, then a centre crop). OpenRouter's errors (wrong key, no credit, spending limit,
+refused picture, model gone) are shown on the item in plain words.
+
+**How keys are kept:** encrypted (Fernet: AES with an integrity check) in
+`DATA_DIR/keys/<account>.json` (mode 600), under a secret from `PORTRAIT_SECRET_KEY` or, if
+that is unset, a random one in `DATA_DIR/keys.secret` (mode 600). Set `PORTRAIT_SECRET_KEY`
+to keep the secret out of the data folder, so a backup of the folder holds only scrambled
+keys; changing it makes saved keys unreadable (the page asks for them again). The key is
+never sent back to the browser; the page shows only its last four characters. **Remove key**
+deletes it.
 
 ### Freeing the GPU from another service
 

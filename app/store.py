@@ -166,11 +166,13 @@ POLISH = {"prompt": "Restore and upscale this cartoon illustration. Keep everyth
                    "extra objects, blurry, noise, jpeg artifacts, smudged lines, low quality, photo, photorealistic, "
                    "3d render"}
 
-# restore_quality / sticker_quality: "fast", "best", or "" for what the workflow is set to
+# restore_quality / sticker_quality: "fast", "best", "openrouter", or "" for what the workflow is set to;
+# openrouter_model: "" for openrouter.DEFAULT_MODEL
 DEFAULT_SETTINGS = {"layout": "card", "caption": True, "font": "builtin", "custom_layouts": [],
                     "sticker_styles": STICKER_STYLES, "sticker_style": 0, "sticker_border": True,
                     "sticker_polish": True, "polish_prompt": POLISH,
-                    "restore_quality": "", "sticker_quality": ""}
+                    "restore_quality": "", "sticker_quality": "",
+                    "openrouter_model": "", "openrouter_model_name": ""}
 
 
 def get_settings(owner):
