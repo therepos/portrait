@@ -8,7 +8,8 @@ covers how it is built and the rules it follows.
 A self-hosted web app with three tabs:
 
 - **Restore**: sends photos through a ComfyUI workflow (Qwen Image Edit) to sharpen them.
-  Runs from a queue on disk with live progress.
+  Uploaded photos wait (state `waiting`) until the person presses Restore; then they run
+  from a queue on disk with live progress, in Fast or Best quality.
 - **Frame**: finds the face and frames the photo for a layout (Card, Pinterest, Instagram,
   Story, Profile picture, or a custom size), with drag/zoom and an optional caption strip.
 - **Stickers**: 512×512 transparent WebP stickers for WhatsApp. A photo of a person is
@@ -56,7 +57,13 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   re-compose the photo, so restores run at about 1 MP in the target's shape and are then
   enlarged slightly (`comfy.model_size`). Sizes must be multiples of 16.
 - **The prompt lives in the workflow file**, not in the code. The app only changes the
-  Load Image input, the resize step and the seed.
+  Load Image input, the resize step, the seed and the fast mode switch.
+- **Fast or Best quality** (`comfy.speed_switch`): the on/off node behind the
+  `ComfySwitchNode` that feeds the sampler's steps; the side with fewer steps is Fast
+  (the 4-step Lightning LoRA, CFG 1), the other is Best (40 steps, CFG 4). The other
+  switches on the same node follow. No such switch, no choice in the page. The file's own
+  setting is the default; each item keeps its `quality` and `steps`, and learned timings
+  are kept per quality (`step.fast`, ...), since the fast mode steps quicker.
 - **The GPU can be shared with another big program** (here a local LLM). Free memory is
   checked through ComfyUI before each restore; the helper pauses listed units only.
 - **The Card layout and caption style were measured** from a hand-made GIMP card
@@ -64,7 +71,8 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   `min(width, height) / 1200`.
 - **Framing**: the face box is a set share of the width and the eye line a set share of the
   height, per layout; custom sizes interpolate from their shape (`card.custom`).
-- A restore takes about 5 minutes on an RTX 4000 SFF (40 steps).
+- A restore takes about 5 minutes on an RTX 4000 SFF in Best quality (40 steps); Fast
+  (4 steps) is much quicker but can be a little soft.
 - **Stickers** follow WhatsApp's rules: 512×512, under 100 KB, 16 px margin, transparent
   (`sticker.compose`, `sticker.to_webp`). Finished stickers never expire (`store.expired`).
 - **Cut-out models run on the CPU with onnxruntime**, no PyTorch: ISNet anime

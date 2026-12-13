@@ -20,6 +20,7 @@ ITEMS = DATA_DIR / "items"
 THUMB = 360  # longest side of history thumbnails
 
 FINAL = ("done", "error", "cancelled")
+WAITING = "waiting"  # uploaded for a restore, not started yet
 
 
 def _dir(item_id):
@@ -111,10 +112,10 @@ def delete(item_id):
 
 
 def expired():
-    """Finished items older than the retention period. Finished stickers are kept
-    until deleted: they are a collection, not a to-do list."""
+    """Finished or never started items older than the retention period. Finished
+    stickers are kept until deleted: they are a collection, not a to-do list."""
     cutoff = time.time() - RETENTION_DAYS * 86400
-    return [i for i in all_items() if i["created"] < cutoff and i["state"] in FINAL
+    return [i for i in all_items() if i["created"] < cutoff and (i["state"] in FINAL or i["state"] == WAITING)
             and not (i["kind"] == "sticker" and i["state"] == "done")]
 
 
@@ -165,9 +166,11 @@ POLISH = {"prompt": "Restore and upscale this cartoon illustration. Keep everyth
                    "extra objects, blurry, noise, jpeg artifacts, smudged lines, low quality, photo, photorealistic, "
                    "3d render"}
 
+# restore_quality / sticker_quality: "fast", "best", or "" for what the workflow is set to
 DEFAULT_SETTINGS = {"layout": "card", "caption": True, "font": "builtin", "custom_layouts": [],
                     "sticker_styles": STICKER_STYLES, "sticker_style": 0, "sticker_border": True,
-                    "sticker_polish": True, "polish_prompt": POLISH}
+                    "sticker_polish": True, "polish_prompt": POLISH,
+                    "restore_quality": "", "sticker_quality": ""}
 
 
 def get_settings(owner):

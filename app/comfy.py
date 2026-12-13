@@ -1,9 +1,11 @@
 """Optional AI restore through a ComfyUI server.
 
 The workflow is an API-format export ("Export (API)" in ComfyUI). The app only
-changes three things in it: the image fed to the LoadImage node, the resize
-step in front of the model (set to an exact size), and the sampler seed.
-Everything else, prompt included, comes from the workflow file.
+changes a few things in it: the image fed to the LoadImage node, the resize
+step in front of the model (set to an exact size), the sampler seed, and, if the
+workflow has one, the on/off switch between a fast few-step mode and the full one
+(for example "Enable 4steps LoRA?"). Everything else, prompt included, comes from
+the workflow file.
 """
 import asyncio
 import io
@@ -30,6 +32,7 @@ SAMPLERS = {"KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvan
 SEEDS = SAMPLERS | {"RandomNoise"}
 MULTIPLE = 16  # the model works in 16-pixel steps
 MEGAPIXELS = float(os.environ.get("COMFYUI_MEGAPIXELS", "1.0"))
+QUALITIES = ("fast", "best")
 log = logging.getLogger("portrait.comfy")
 
 
@@ -86,10 +89,109 @@ def set_prompts(wf, positive, negative):
         raise ComfyError("Could not find the prompt in the ComfyUI workflow.")
 
 
-def _prepare(image_name, size, prompts=None):
+def _link(value, wf):
+    return isinstance(value, list) and len(value) == 2 and value[0] in wf
+
+
+def speed_switch(wf):
+    """(node id, whether "on" is the fast mode) for the switch between the fast and the
+    full mode, or None.
+
+    The switch is a PrimitiveBoolean feeding the switch input of ComfySwitchNode nodes, one
+    of which chooses the sampler's steps; the side with fewer steps is the fast one. The
+    other switches on it (the LoRA, CFG) follow along."""
+    for sampler in (n for n in wf.values() if n["class_type"] in SAMPLERS):
+        steps = sampler["inputs"].get("steps")
+        if not _link(steps, wf):
+            continue
+        node = wf[steps[0]]
+        if node["class_type"] != "ComfySwitchNode" or not _link(node["inputs"].get("switch"), wf):
+            continue
+        flag = node["inputs"]["switch"][0]
+        if wf[flag]["class_type"] == "PrimitiveBoolean":
+            on, off = (_value(node["inputs"].get(k), wf) for k in ("on_true", "on_false"))
+            if isinstance(on, int) and isinstance(off, int) and on != off:
+                return flag, on < off
+    return None
+
+
+def _value(value, wf, seen=()):
+    """A literal input, following plain number nodes and switches; None if unknown."""
+    if not _link(value, wf) or value[0] in seen:
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    node = wf[value[0]]
+    seen = (*seen, value[0])
+    if node["class_type"] in ("PrimitiveInt", "PrimitiveFloat", "PrimitiveNode"):
+        return _value(node["inputs"].get("value"), wf, seen)
+    if node["class_type"] == "ComfySwitchNode" and _link(node["inputs"].get("switch"), wf):
+        on = wf[node["inputs"]["switch"][0]]["inputs"].get("value")
+        if isinstance(on, bool):
+            return _value(node["inputs"].get("on_true" if on else "on_false"), wf, seen)
+    return None
+
+
+def set_quality(wf, quality):
+    """Switch the workflow to the fast or the full mode; no-op if it has no switch."""
+    found = speed_switch(wf)
+    if found and quality in QUALITIES:
+        flag, on_is_fast = found
+        wf[flag]["inputs"]["value"] = (quality == "fast") == on_is_fast
+
+
+def _steps(wf):
+    for n in wf.values():
+        if n["class_type"] in SAMPLERS:
+            steps = _value(n["inputs"].get("steps"), wf)
+            if steps:
+                return steps
+    return None
+
+
+_info = {"mtime": None, "value": None}
+
+
+def quality_info():
+    """{"default": "fast"|"best"|None, "steps": {"fast": n, "best": n} or {None: n}} for
+    the workflow file as it is now; read again whenever the file changes."""
+    try:
+        mtime = (str(WORKFLOW), WORKFLOW.stat().st_mtime)
+        if _info["mtime"] != mtime:
+            wf = json.loads(WORKFLOW.read_text())
+            found = speed_switch(wf)
+            if found:
+                flag, on_is_fast = found
+                on = bool(wf[flag]["inputs"].get("value"))
+                steps = {}
+                for q in QUALITIES:
+                    set_quality(wf, q)
+                    steps[q] = _steps(wf)
+                value = {"default": "fast" if on == on_is_fast else "best", "steps": steps}
+            else:
+                value = {"default": None, "steps": {None: _steps(wf)}}
+            _info.update(mtime=mtime, value=value)
+        return _info["value"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"default": None, "steps": {None: None}}
+
+
+def pick_quality(asked):
+    """The quality to run with: what was asked, if the workflow can switch; else None."""
+    info = quality_info()
+    if info["default"] is None:
+        return None
+    return asked if asked in QUALITIES else info["default"]
+
+
+def steps_for(quality):
+    steps = quality_info()["steps"]
+    return steps.get(quality) or steps.get(None)
+
+
+def _prepare(image_name, size, prompts=None, quality=None):
     wf = json.loads(WORKFLOW.read_text())
     if prompts:
         set_prompts(wf, *prompts)
+    set_quality(wf, quality)
     loaders = [k for k, n in wf.items() if n["class_type"] == "LoadImage"]
     if len(loaders) != 1:
         raise ComfyError("The workflow must have exactly one Load Image node.")
@@ -111,11 +213,13 @@ def _prepare(image_name, size, prompts=None):
     return wf, outputs, samplers
 
 
-async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompts=None) -> Image.Image:
+async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompts=None,
+                  quality=None) -> Image.Image:
     """Send picture through the workflow; return the result at exactly `size`.
 
     on_progress gets {"phase": queued|loading|steps|finishing, "step", "steps"}.
     prompts, if given, is (positive, negative) and replaces the workflow's own.
+    quality "fast" or "best" flips the workflow's speed switch, if it has one.
     """
     buf = io.BytesIO()
     picture.save(buf, "PNG")
@@ -129,7 +233,7 @@ async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompt
             r.raise_for_status()
             uploaded = r.json()
             image_ref = f"{uploaded['subfolder']}/{uploaded['name']}" if uploaded.get("subfolder") else uploaded["name"]
-            wf, outputs, samplers = _prepare(image_ref, size, prompts)
+            wf, outputs, samplers = _prepare(image_ref, size, prompts, quality)
             listener = asyncio.create_task(_listen(client_id, samplers, progress, on_progress))
             r = await http.post("/prompt", json={"prompt": wf, "client_id": client_id})
         except httpx.HTTPError as e:

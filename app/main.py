@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import uuid
 import zipfile
 from collections import OrderedDict
@@ -143,10 +144,22 @@ def healthz():
     return {"ok": True}
 
 
+def _qualities():
+    """The Fast / Best quality choice, if the workflow has a switch for it."""
+    if not comfy.enabled():
+        return None
+    info = comfy.quality_info()
+    if info["default"] is None:
+        return None
+    return {"default": info["default"], "steps": info["steps"],
+            "seconds": {q: round(jobs.typical(q)) for q in comfy.QUALITIES}}
+
+
 @app.get("/api/config")
 def config(request: Request):
     return {"can_save": SAVE_DIR is not None, "can_restore": comfy.enabled(), "can_pause": gpu.enabled(),
             "can_cutout": sticker.available(), "can_cartoon": sticker.available() and comfy.enabled(),
+            "quality": _qualities(),
             "retention_days": store.RETENTION_DAYS, "auth": auth.enabled(), "user": request.state.user}
 
 
@@ -161,10 +174,11 @@ async def _read_upload(photo: UploadFile):
 
 
 def _queue_limit(request, adding=1):
-    waiting = [i for i in store.for_owner(_owner(request)) if i["state"] in ("queued", "pausing", "running")]
+    waiting = [i for i in store.for_owner(_owner(request))
+               if i["state"] in (store.WAITING, "queued", "pausing", "running")]
     if len(waiting) + adding > MAX_QUEUED:
         raise HTTPException(429, f"You already have {len(waiting)} pictures waiting. "
-                                 "Add more when some have finished.")
+                                 "Add more when some have finished, or remove ones you don't need.")
 
 
 async def _pause_check(allow_pause):
@@ -193,7 +207,7 @@ def _thumb_of_source(item, im):
 
 def _public(item):
     keep = ("id", "kind", "created", "state", "error", "name", "seconds", "progress", "eta_seconds",
-            "target_size", "origin", "mode", "style", "border", "polish")
+            "target_size", "origin", "mode", "style", "border", "polish", "quality")
     return {k: item[k] for k in keep if k in item}
 
 
@@ -265,39 +279,77 @@ def _restore_target(w, h):
     return [round(w * s), round(h * s)]
 
 
+def _quality(value):
+    return value if value in comfy.QUALITIES else None
+
+
 @app.post("/api/restores")
-async def start_restore(request: Request, photo: UploadFile = File(...), allow_pause: bool = Form(False)):
+async def add_restore(request: Request, photo: UploadFile = File(...)):
+    """Add a photo to the Restore list. It waits there until the person starts it."""
     if not comfy.enabled():
         raise HTTPException(400, "AI restore is not set up on this server.")
     _queue_limit(request)
     im = await _read_upload(photo)
-    ask = await _pause_check(allow_pause)
-    if ask:
-        return ask
-    item = store.create(_owner(request), "restore", publish=False, state="queued", name=photo.filename or "photo",
-                        target_size=_restore_target(*im.size), allow_pause=allow_pause, origin="upload")
+    item = store.create(_owner(request), "restore", publish=False, state=store.WAITING,
+                        name=photo.filename or "photo", target_size=_restore_target(*im.size), origin="upload")
     await run_in_threadpool(store.put_image, item, "source.png", im)
     await run_in_threadpool(_thumb_of_source, item, im)
-    jobs.submit(item)
+    store.save(item)
     return _public(item)
 
 
-@app.post("/api/restores/{item_id}/again")
-async def restore_again(request: Request, item_id: str, allow_pause: bool = Form(False)):
-    """Put a restore that failed or was cancelled back in the queue; the photo is still kept."""
-    it = _item(request, item_id)
-    if it["kind"] != "restore" or it["state"] not in ("error", "cancelled"):
-        raise HTTPException(400, "Only a restore that did not finish can be tried again.")
+async def _copy_restore(request, it):
+    """A new waiting restore of the same photo, so a finished one can be redone another way."""
+    item = store.create(_owner(request), "restore", publish=False, state=store.WAITING, name=it.get("name"),
+                        target_size=it["target_size"], origin=it.get("origin", "upload"))
+    store.path(item, "source.png").parent.mkdir(parents=True, exist_ok=True)
+    for name in ("source.png", "source_thumb.jpg"):
+        await run_in_threadpool(shutil.copyfile, store.path(it, name), store.path(item, name))
+    store.save(item)
+    return item
+
+
+@app.post("/api/restores/start")
+async def start_restores(request: Request, ids: str = Form(""), quality: str = Form(""),
+                         allow_pause: bool = Form(False)):
+    """Start restores: the ids given (comma-separated), or every waiting one.
+
+    A waiting photo starts; a failed or cancelled one is tried again; a finished one is
+    restored again as a new item, keeping the first result."""
     if not comfy.enabled():
         raise HTTPException(400, "AI restore is not set up on this server.")
-    _queue_limit(request)
+    mine = store.for_owner(_owner(request))
+    if ids:
+        wanted = [i for i in ids.split(",") if i]
+        picked = [i for i in mine if i["id"] in wanted and i["kind"] == "restore"]
+        if len(picked) != len(set(wanted)):
+            raise HTTPException(404, "Not found. It may have expired.")
+    else:
+        picked = list(reversed([i for i in mine if i["kind"] == "restore" and i["state"] == store.WAITING]))
+    if not picked:
+        raise HTTPException(400, "There are no photos waiting to be restored.")
+    if any(i["state"] not in (store.WAITING, "error", "cancelled", "done") for i in picked):
+        raise HTTPException(400, "That photo is already being restored.")
+    _queue_limit(request, sum(i["state"] != store.WAITING for i in picked))
     ask = await _pause_check(allow_pause)
     if ask:
         return ask
-    it.pop("error", None)
-    it.update(allow_pause=allow_pause, progress=None)
-    jobs.submit(it)
-    return _public(it)
+    started = []
+    for it in picked:
+        if it["state"] == "done":
+            it = await _copy_restore(request, it)
+        it.pop("error", None)
+        it.update(allow_pause=allow_pause, progress=None, quality=_quality(quality))
+        jobs.submit(it)
+        started.append(it)
+    return {"items": [_public(i) for i in started]}
+
+
+@app.post("/api/restores/{item_id}/again")
+async def restore_again(request: Request, item_id: str, quality: str = Form(""), allow_pause: bool = Form(False)):
+    """Start one restore (see start_restores); kept for pages loaded before /start existed."""
+    reply = await start_restores(request, item_id, quality, allow_pause)
+    return reply if isinstance(reply, JSONResponse) else reply["items"][0]
 
 
 # ---- frame tab -------------------------------------------------------------
@@ -438,9 +490,10 @@ async def _sticker_source(request, photo, item):
     return await _read_upload(photo), photo.filename or "picture"
 
 
-def _polish_fields(request, allow_pause):
+def _polish_fields(request, allow_pause, quality=""):
     p = store.get_settings(_owner(request))["polish_prompt"]
-    return {"polish": True, "prompt": p["prompt"], "avoid": p.get("avoid", ""), "allow_pause": allow_pause}
+    return {"polish": True, "prompt": p["prompt"], "avoid": p.get("avoid", ""), "allow_pause": allow_pause,
+            "quality": _quality(quality)}
 
 
 def _style(request, index):
@@ -459,7 +512,8 @@ async def _new_sticker(request, im, name, **fields):
 @app.post("/api/stickers")
 async def start_sticker(request: Request, photo: UploadFile | None = File(None), item: str = Form(""),
                         mode: str = Form("cartoon"), style: int = Form(0), versions: int = Form(1),
-                        border: bool = Form(True), polish: bool = Form(False), allow_pause: bool = Form(False)):
+                        border: bool = Form(True), polish: bool = Form(False), allow_pause: bool = Form(False),
+                        quality: str = Form("")):
     """mode "cartoon": the AI redraws the person in a style; "cutout": a drawing is cut out as it is,
     after the AI redraws it crisp if polish is on."""
     if not sticker.available():
@@ -476,7 +530,7 @@ async def start_sticker(request: Request, photo: UploadFile | None = File(None),
             if ask:
                 return ask
         made = [await _new_sticker(request, im, name, mode="cutout", border=border,
-                                   **(_polish_fields(request, allow_pause) if polish else {}))]
+                                   **(_polish_fields(request, allow_pause, quality) if polish else {}))]
         return {"items": [_public(i) for i in made]}
     if not comfy.enabled():
         raise HTTPException(400, "AI cartoons are not set up on this server. Try \"Just cut it out\".")
@@ -489,13 +543,14 @@ async def start_sticker(request: Request, photo: UploadFile | None = File(None),
         return ask
     s = _style(request, style)
     made = [await _new_sticker(request, head, name, mode="cartoon", border=border, style=s["name"],
-                               prompt=s["prompt"], avoid=s.get("avoid", ""), allow_pause=allow_pause)
+                               prompt=s["prompt"], avoid=s.get("avoid", ""), allow_pause=allow_pause,
+                               quality=_quality(quality))
             for _ in range(versions)]
     return {"items": [_public(i) for i in made]}
 
 
 @app.post("/api/stickers/{item_id}/again")
-async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form(False)):
+async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form(False), quality: str = Form("")):
     """Another AI drawing of the same picture: same style, or polished again."""
     it = _item(request, item_id)
     if it["kind"] != "sticker" or not (it.get("mode") == "cartoon" or it.get("polish")):
@@ -509,12 +564,13 @@ async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form
     im = await run_in_threadpool(store.get_image, it, "source.png")
     keep = {k: it[k] for k in ("mode", "style", "polish") if k in it}
     new = await _new_sticker(request, im, it["name"], border=it.get("border", True), prompt=it["prompt"],
-                             avoid=it.get("avoid", ""), allow_pause=allow_pause, **keep)
+                             avoid=it.get("avoid", ""), allow_pause=allow_pause,
+                             quality=_quality(quality) or it.get("quality"), **keep)
     return _public(new)
 
 
 @app.post("/api/stickers/{item_id}/polish")
-async def sticker_polish(request: Request, item_id: str, allow_pause: bool = Form(False)):
+async def sticker_polish(request: Request, item_id: str, allow_pause: bool = Form(False), quality: str = Form("")):
     """A polished copy of a plain cut-out: the AI redraws the picture crisp, then it is cut out."""
     it = _item(request, item_id)
     if it["kind"] != "sticker" or it.get("mode") != "cutout" or it.get("polish"):
@@ -527,7 +583,7 @@ async def sticker_polish(request: Request, item_id: str, allow_pause: bool = For
         return ask
     im = await run_in_threadpool(store.get_image, it, "source.png")
     new = await _new_sticker(request, im, it["name"], mode="cutout", border=it.get("border", True),
-                             **_polish_fields(request, allow_pause))
+                             **_polish_fields(request, allow_pause, quality))
     return _public(new)
 
 
@@ -648,6 +704,9 @@ async def put_settings(request: Request):
         s["sticker_style"] = 0
     if isinstance(body.get("sticker_border"), bool):
         s["sticker_border"] = body["sticker_border"]
+    for key in ("restore_quality", "sticker_quality"):
+        if body.get(key) in ("", *comfy.QUALITIES):
+            s[key] = body[key]
     if isinstance(body.get("sticker_polish"), bool):
         s["sticker_polish"] = body["sticker_polish"]
     p = body.get("polish_prompt")

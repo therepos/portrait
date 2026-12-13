@@ -124,18 +124,30 @@
     <section class="panel">
       <div>
         <h1>Restore photos</h1>
-        <p class="muted">Sharpens blurry or small photos with AI. Each one takes a few minutes; you can leave this page and come back.</p>
+        <p class="muted">Sharpens blurry or small photos with AI. Add photos, check they are the right ones, then
+          press <b>Restore</b>. You can leave this page while it works.</p>
       </div>
       <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server.</p>
       <label id="drop" class="drop">Tap to choose photos, or drop them here
         <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
       </label>
+      <fieldset id="restoreQuality" class="choices" hidden>
+        <legend>Quality</legend>
+        <label class="choice"><input type="radio" name="restoreQuality" value="fast">
+          <span>Fast<small data-time="fast"></small></span></label>
+        <label class="choice"><input type="radio" name="restoreQuality" value="best">
+          <span>Best quality<small data-time="best"></small></span></label>
+      </fieldset>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
     <section class="history" aria-label="Restored photos">
       <div class="row" style="justify-content:space-between">
         <h2>Restored photos</h2>
         <span class="muted retention"></span>
+      </div>
+      <div id="restoreWaiting" class="row" hidden>
+        <span id="restoreWaitingText" class="grow muted"></span>
+        <button id="restoreAll" class="small primary">Restore all</button>
       </div>
       <div id="restoreList" class="history"></div>
       <p id="restoreEmpty" class="muted">Photos you restore appear here.</p>
@@ -276,6 +288,13 @@
             </div>
           </div>
         </div>
+        <fieldset id="stickerQuality" class="choices" hidden>
+          <legend>Quality</legend>
+          <label class="choice"><input type="radio" name="stickerQuality" value="fast">
+            <span>Fast<small data-time="fast"></small></span></label>
+          <label class="choice"><input type="radio" name="stickerQuality" value="best">
+            <span>Best quality<small data-time="best"></small></span></label>
+        </fieldset>
         <label class="switch"><input id="stickerBorder" type="checkbox" checked> White outline</label>
         <div class="row">
           <button id="stickerMake" class="primary" disabled>Make sticker</button>
@@ -323,6 +342,8 @@ const state = { id: null, dx: 0, dy: 0, zoom: 1, url: null, shown: { dx: 0, dy: 
 let settings = { layout: "card", caption: true, font: "builtin", custom_layouts: [] };
 let builtinLayouts = [];
 const FINAL = ["done", "error", "cancelled"];
+const WAITING = "waiting";  // a photo added for a restore, not started yet
+const active = (it) => !FINAL.includes(it.state) && it.state !== WAITING;
 const PHOTO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" ' +
   'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/>' +
   '<circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
@@ -371,41 +392,62 @@ function askToPause(info) {
   }, { once: true }));
 }
 
-// ---- restore tab ----
-async function restoreFile(file, st) {
-  let allow = storedAllow();
-  for (;;) {
-    const f = new FormData();
-    f.append("photo", file);
-    f.append("allow_pause", allow ? "true" : "false");
-    const res = await fetch("api/restores", { method: "POST", body: f });
-    if (res.status === 409) {
-      const info = await res.json();
-      if (info.needs_pause && !allow) {
-        if (!(await askToPause(info))) { st("Restore cancelled."); return false; }
-        allow = true;
-        continue;
-      }
-      st(info.detail || "Cannot restore right now.", true);
-      return false;
-    }
-    if (!res.ok) { st(await errorText(res), true); return false; }
-    return true;
-  }
+// ---- quality (Fast or Best), when the AI workflow has a switch for it ----
+const QUALITY_WORDS = { fast: "Fast", best: "Best quality" };
+function fillQuality(box, saved) {
+  const q = config.quality;
+  if (box === "restoreQuality") $(box).hidden = !q || !config.can_restore;
+  if (!q) return;
+  const tip = { fast: "Can be a little soft.", best: "Sharpest result." };
+  $(box).querySelectorAll("[data-time]").forEach((el) => {
+    const t = minutes(q.seconds[el.dataset.time]);
+    el.textContent = t.charAt(0).toUpperCase() + t.slice(1) + " each. " + tip[el.dataset.time];
+  });
+  const pick = saved || q.default;
+  $(box).querySelectorAll("input").forEach((r) => { r.checked = r.value === pick; });
 }
+function chosenQuality(box) {
+  if (!config.quality) return "";
+  const r = $(box).querySelector("input:checked");
+  return r ? r.value : config.quality.default;
+}
+function rememberQuality(box, key) {
+  $(box).addEventListener("change", () => { settings[key] = chosenQuality(box); saveSettings(); });
+}
+rememberQuality("restoreQuality", "restore_quality");
+rememberQuality("stickerQuality", "sticker_quality");
+
+// ---- restore tab ----
+const rStatus = (m, e) => setStatus($("restoreStatus"), m, e);
 async function restoreFiles(files) {
   const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
   if (!list.length) return;
-  const st = (m, e) => setStatus($("restoreStatus"), m, e);
   let added = 0;
   for (const file of list) {
-    st("Uploading " + file.name + "…");
-    if (!(await restoreFile(file, st))) return refresh();
+    rStatus("Uploading " + file.name + "…");
+    const f = new FormData();
+    f.append("photo", file);
+    const res = await fetch("api/restores", { method: "POST", body: f });
+    if (!res.ok) { rStatus(await errorText(res), true); return refresh(); }
     added++;
     await refresh();
   }
-  st(added === 1 ? "Added to the queue below." : added + " photos added to the queue below.");
+  rStatus(added === 1 ? "Added below. Press Restore to start it, or Remove if it's the wrong photo." :
+          added + " photos added below. Press Restore all to start, or remove any you don't want.");
 }
+async function startRestores(ids, quality) {
+  // ids: the items to start, or [] for every waiting photo
+  const f = new FormData();
+  f.append("ids", ids.join(","));
+  f.append("quality", quality === undefined ? chosenQuality("restoreQuality") : quality);
+  const r = await postWithPause("api/restores/start", f);
+  if (r.cancelled) return rStatus("Not started.");
+  if (r.error) return rStatus(r.error, true);
+  const n = r.data.items.length;
+  rStatus(n === 1 ? "Restoring. It's in the queue below." : n + " photos are in the queue below.");
+  refresh();
+}
+$("restoreAll").addEventListener("click", () => startRestores([]));
 $("restoreFiles").addEventListener("change", () => { restoreFiles($("restoreFiles").files); $("restoreFiles").value = ""; });
 ["dragenter", "dragover"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.add("over"); }));
 ["dragleave", "drop"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.remove("over"); }));
@@ -413,12 +455,15 @@ $("drop").addEventListener("drop", (e) => restoreFiles(e.dataTransfer.files));
 
 // ---- histories ----
 const phaseWords = { queued: "Waiting in queue", pausing: "Freeing the graphics card", loading: "Loading the AI model",
-                     steps: "Restoring", finishing: "Finishing", cutting: "Cutting out" };
+                     steps: "Restoring", finishing: "Finishing", cutting: "Cutting out",
+                     waiting: "Not started yet" };
 function describe(it) {
   if (it.state === "done" && it.kind === "sticker") return it.mode === "cartoon" ? (it.style || "Cartoon") :
     it.polish ? "Polished and cut out" : "Cut out";
   if (it.state === "done") return it.kind === "card" ? new Date(it.created * 1000).toLocaleString() :
-    "Restored" + (it.seconds ? " in " + minutes(it.seconds).replace("about ", "") : "");
+    "Restored" + (it.seconds ? " in " + minutes(it.seconds).replace("about ", "") : "") +
+    (it.quality ? " · " + QUALITY_WORDS[it.quality] : "");
+  if (it.state === WAITING) return phaseWords.waiting;
   if (it.state === "error") return it.error || "Failed";
   if (it.state === "cancelled") return "Cancelled";
   const p = it.progress || {};
@@ -470,8 +515,7 @@ function renderList(boxId, emptyId, list) {
     const desc = el.querySelector(".desc");
     desc.textContent = describe(it);
     desc.className = "desc status" + (it.state === "error" ? " error" : "");
-    const active = !FINAL.includes(it.state);
-    el.querySelector(".bar").hidden = !active;
+    el.querySelector(".bar").hidden = !active(it);
     el.querySelector(".bar > div").style.width = percent(it) + "%";
     const actions = el.querySelector(".actions");
     if (actions.dataset.state !== it.state) {
@@ -486,16 +530,15 @@ function renderList(boxId, emptyId, list) {
         add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
         if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
         if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
+        if (it.kind === "restore" && it.quality === "fast" && config.quality && config.can_restore)
+          add("Redo in Best quality", () => startRestores([it.id], "best"));
       }
       if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
-        add("Try again", async () => {
-          const st = (m, e) => setStatus($("restoreStatus"), m, e);
-          const r = await postWithPause("api/restores/" + it.id + "/again", new FormData());
-          if (r.cancelled) return st("Cancelled.");
-          if (r.error) return st(r.error, true);
-          st("Back in the queue."); refresh();
-        }, true);
-      if (active) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
+        add("Try again", () => startRestores([it.id]), true);
+      if (it.state === WAITING) {
+        if (config.can_restore) add("Restore", () => startRestores([it.id]), true);
+        add("Remove", async () => { await fetch("api/items/" + it.id, { method: "DELETE" }); refresh(); });
+      } else if (active(it)) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
       else add("Delete", async () => {
         if (!confirm("Delete this from the history?")) return;
         await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
@@ -511,12 +554,15 @@ async function refresh() {
     items = data.items;
     document.querySelectorAll(".retention").forEach((el) => { el.textContent = "Kept for " + data.retention_days + " days"; });
     renderList("restoreList", "restoreEmpty", items.filter((i) => i.kind === "restore"));
+    const waiting = items.filter((i) => i.kind === "restore" && i.state === WAITING).length;
+    $("restoreWaiting").hidden = waiting < 2 || !config.can_restore;
+    $("restoreWaitingText").textContent = waiting + " photos not started yet";
     renderList("cardList", "cardEmpty", items.filter((i) => i.kind === "card"));
     renderStickers(items.filter((i) => i.kind === "sticker"));
   } catch {}
 }
 function poll() {
-  const busy = items.some((i) => !FINAL.includes(i.state));
+  const busy = items.some(active);
   setTimeout(async () => { await refresh(); poll(); }, busy ? 2000 : 15000);
 }
 
@@ -538,6 +584,7 @@ function polishing() { return stickerMode() === "cutout" && config.can_cartoon &
 function showStickerForm() {
   $("cartoonBox").hidden = stickerMode() !== "cartoon";
   $("polishBox").hidden = !(stickerMode() === "cutout" && config.can_cartoon);
+  $("stickerQuality").hidden = !(config.quality && config.can_cartoon && (stickerMode() === "cartoon" || polishing()));
   $("stickerPhoto").parentElement.hidden = !!sticker.from;
   $("stickerFrom").hidden = !sticker.from;
   if (sticker.from) $("stickerFromName").textContent = "Restored photo: " + (sticker.from.name || "photo");
@@ -549,7 +596,9 @@ $("stickerPhoto").addEventListener("change", () => { stStatus(""); showStickerFo
 $("stickerVersions").addEventListener("change", showStickerForm);
 $("stickerFromClear").addEventListener("click", () => { sticker.from = null; showStickerForm(); });
 $("stickerBorder").addEventListener("change", () => { settings.sticker_border = $("stickerBorder").checked; saveSettings(); });
-$("stickerPolish").addEventListener("change", () => { settings.sticker_polish = $("stickerPolish").checked; saveSettings(); });
+$("stickerPolish").addEventListener("change", () => {
+  settings.sticker_polish = $("stickerPolish").checked; saveSettings(); showStickerForm();
+});
 function fillPolish() {
   const p = settings.polish_prompt || {};
   $("polishPrompt").value = p.prompt || ""; $("polishAvoid").value = p.avoid || "";
@@ -654,6 +703,7 @@ $("stickerMake").addEventListener("click", async () => {
   f.append("border", $("stickerBorder").checked ? "true" : "false");
   const ai = mode === "cartoon" || polishing();
   f.append("polish", polishing() ? "true" : "false");
+  f.append("quality", chosenQuality("stickerQuality"));
   $("stickerMake").disabled = true;
   stStatus(mode === "cartoon" ? "Finding the face…" : "Uploading…");
   const r = await postWithPause("api/stickers", f);
@@ -685,8 +735,7 @@ function renderStickers(list) {
     const desc = el.querySelector(".desc");
     desc.textContent = describe(it);
     desc.className = "desc status" + (it.state === "error" ? " error" : "");
-    const active = !FINAL.includes(it.state);
-    el.querySelector(".bar").hidden = !active;
+    el.querySelector(".bar").hidden = !active(it);
     el.querySelector(".bar > div").style.width = percent(it) + "%";
     const actions = el.querySelector(".actions");
     const key = it.state + (it.border === false ? "n" : "b");
@@ -709,7 +758,9 @@ function renderStickers(list) {
     }
     const aiAction = (label, path, msg) => add(label, async () => {
       stStatus("Adding to the queue…");
-      const r = await postWithPause("api/stickers/" + it.id + "/" + path, new FormData());
+      const f = new FormData();
+      f.append("quality", chosenQuality("stickerQuality"));
+      const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
       if (r.cancelled) return stStatus("Cancelled.");
       if (r.error) return stStatus(r.error, true);
       stStatus(msg); refresh();
@@ -718,7 +769,7 @@ function renderStickers(list) {
       aiAction("Try again", "again", "Another try is in the queue.");
     if (it.mode === "cutout" && !it.polish && it.state === "done" && config.can_cartoon)
       aiAction("Polish with AI", "polish", "A polished copy is in the queue; this one stays as it is.");
-    if (active) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
+    if (active(it)) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
     else add("Delete", async () => {
       if (!confirm("Delete this sticker?")) return;
       await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
@@ -1026,7 +1077,7 @@ $("signOut").addEventListener("click", async () => {
   await fetch("api/logout", { method: "POST" });
   location.href = "login";
 });
-Promise.all([fetch("api/settings").then((r) => r.json()), fetch("api/layouts").then((r) => r.json())])
+const settingsLoaded = Promise.all([fetch("api/settings").then((r) => r.json()), fetch("api/layouts").then((r) => r.json())])
   .then(([saved, l]) => {
     settings = saved; builtinLayouts = l.layouts;
     fillLayouts();
@@ -1037,6 +1088,11 @@ Promise.all([fetch("api/settings").then((r) => r.json()), fetch("api/layouts").t
     fillPolish(); showStickerForm();
     fillStyles();
   });
+Promise.all([configLoaded, settingsLoaded]).then(() => {
+  fillQuality("restoreQuality", settings.restore_quality);
+  fillQuality("stickerQuality", settings.sticker_quality);
+  showStickerForm();
+}).catch(() => {});
 let startTab = "restore";
 try { startTab = localStorage.getItem("portrait.tab") || "restore"; } catch {}
 showTab(startTab);
