@@ -102,6 +102,7 @@ def submit(item):
     if on_gpu(item):
         item["quality"] = comfy.pick_quality(item.get("quality"))
         item["steps"] = comfy.steps_for(item["quality"])
+        item["model"] = comfy.label_for(item["quality"])  # as named when it ran
     item["state"] = "queued"
     store.save(item)
     (_wake if on_gpu(item) else _cpu_wake).set()

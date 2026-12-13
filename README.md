@@ -191,6 +191,11 @@ sticker style goes in `prompt` and its "avoid" text in `negative_prompt` (unused
 the app keeps the picture in 32-pixel steps there, as that node rounds to 32. Remove the
 file to go back to one workflow.
 
+The page names each choice after the model its workflow loads (from the *Load Diffusion
+Model* file name, e.g. **Qwen 2511** and **Qwen 2.1**); when both run the same model,
+Best gets **HQ** added (**Qwen 2511 HQ**). Without a model loader it shows **Fast** and
+**Best quality**.
+
 AI stickers use the same workflow with the
 sticker style put in place of its prompts: the text node feeding the sampler's
 *positive* input gets the style's description, the one feeding *negative* gets its

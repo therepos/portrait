@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 import uuid
 from pathlib import Path
@@ -192,6 +193,34 @@ def workflow_for(quality):
     return best_file() if quality == "best" and best_file() else WORKFLOW
 
 
+LOADERS = {"UNETLoader": "unet_name", "UnetLoaderGGUF": "unet_name", "CheckpointLoaderSimple": "ckpt_name"}
+# parts of a model file name that say how it is stored, not which model it is
+_STORAGE = re.compile(r"^(image|edit|int[48]|fp(8|16|32)|bf16|nf4|convrot|scaled|e4m3fn|e5m2|gguf|q\d.*)$")
+
+
+def model_name(wf):
+    """A short name for the model a workflow loads ("Qwen 2511" for
+    qwen_image_edit_2511_int8_convrot.safetensors), or None."""
+    for n in wf.values():
+        key = LOADERS.get(n["class_type"])
+        name = n["inputs"].get(key) if key else None
+        if isinstance(name, str):
+            stem = re.sub(r"\.(safetensors|gguf|ckpt|pt|pth|bin)$", "", name.rsplit("/", 1)[-1], flags=re.I)
+            parts = [w for w in re.split(r"[_\-\s]+", stem) if w and not _STORAGE.match(w.lower())]
+            if parts:
+                return " ".join(w[0].upper() + w[1:] for w in parts[:2])
+    return None
+
+
+def _labels(fast_wf, best_wf):
+    """What the page calls each quality: the model's name, "HQ" added to Best when both
+    run the same model; Fast / Best quality when the name is unknown."""
+    fast, best = model_name(fast_wf), model_name(best_wf)
+    if not fast or not best:
+        return {"fast": "Fast", "best": "Best quality"}
+    return {"fast": fast, "best": best + " HQ" if best == fast else best}
+
+
 def _multiple(wf):
     return 32 if any(n["class_type"] in ENCODERS_32 for n in wf.values()) else MULTIPLE
 
@@ -208,8 +237,9 @@ def _mtime(path):
 
 def quality_info():
     """{"default": "fast"|"best"|None, "steps": {"fast": n, "best": n} or {None: n},
-    "multiple": the same keys, pixel step of each} for the workflow files as they are
-    now; read again whenever a file changes.
+    "multiple": the same keys, pixel step of each, "labels": {"fast": name, "best": name}
+    when there is a choice} for the workflow files as they are now; read again whenever
+    a file changes.
 
     With a Best workflow, Fast is the main workflow (in its fast mode, if it has a
     switch) and Best is the Best workflow as it is; the main file's switch, if any, gives
@@ -227,14 +257,15 @@ def quality_info():
                 best = json.loads(BEST_WORKFLOW.read_text())
                 set_quality(wf, "fast")
                 value = {"default": default or "fast", "steps": {"fast": _steps(wf), "best": _steps(best)},
-                         "multiple": {"fast": _multiple(wf), "best": _multiple(best)}}
+                         "multiple": {"fast": _multiple(wf), "best": _multiple(best)},
+                         "labels": _labels(wf, best)}
             elif found:
                 steps = {}
                 for q in QUALITIES:
                     set_quality(wf, q)
                     steps[q] = _steps(wf)
                 value = {"default": default, "steps": steps,
-                         "multiple": {q: _multiple(wf) for q in QUALITIES}}
+                         "multiple": {q: _multiple(wf) for q in QUALITIES}, "labels": _labels(wf, wf)}
             else:
                 value = {"default": None, "steps": {None: _steps(wf)}, "multiple": {None: _multiple(wf)}}
             _info.update(mtime=mtime, value=value)
@@ -249,6 +280,10 @@ def pick_quality(asked):
     if info["default"] is None:
         return None
     return asked if asked in QUALITIES else info["default"]
+
+
+def label_for(quality):
+    return quality_info().get("labels", {}).get(quality)
 
 
 def steps_for(quality):

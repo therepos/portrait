@@ -53,7 +53,7 @@ def qwen21_workflow():
         "1": {"class_type": "LoadImage", "inputs": {"image": "x.png"}},
         "2": {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": ["1", 0], "upscale_method": "lanczos",
                                                                   "megapixels": 1.0, "resolution_steps": 32}},
-        "3": {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_2.1.safetensors"}},
+        "3": {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_2.1_int8_convrot.safetensors"}},
         "6": {"class_type": "QwenImage21Cache", "inputs": {"model": ["3", 0], "device": "auto", "dtype": "default"}},
         "7": {"class_type": "TextEncodeQwenImage21", "inputs": {"prompt": "restore", "negative_prompt": "",
                                                                "resolution": 0, "images.image_1": ["2", 0]}},
@@ -146,6 +146,32 @@ def test_best_workflow_runs_best_quality(wf_file, best_file):
     assert comfy.quality_info()["default"] == "best"  # the main file's switch still sets the start
     wf, _, _ = comfy._prepare("in.png", (512, 512), quality="fast")
     assert wf["168"]["inputs"]["value"] is True
+
+
+def test_choices_are_named_after_the_models(client, wf_file, best_file):
+    main_wf = workflow()
+    main_wf["161"] = {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_edit_2511_int8_convrot.safetensors"}}
+    main_wf["152"]["inputs"]["model"] = ["161", 0]
+    wf_file(main_wf)
+    assert client.get("/api/config").json()["quality"]["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2.1"}
+    item = upload(client)
+    started = client.post("/api/restores/start", data={"ids": item["id"], "quality": "best"}).json()["items"][0]
+    assert started["model"] == "Qwen 2.1"  # kept with the item, as named when it ran
+    best_file(main_wf)                     # same model on both sides: Best says so
+    assert comfy.quality_info()["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2511 HQ"}
+    comfy.BEST_WORKFLOW.unlink()
+    assert comfy.quality_info()["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2511 HQ"}
+    wf_file(workflow())                    # no model loader to name: the plain words
+    assert comfy.quality_info()["labels"] == {"fast": "Fast", "best": "Best quality"}
+
+
+def test_model_names_are_short():
+    def name(f):
+        return comfy.model_name({"1": {"class_type": "UNETLoader", "inputs": {"unet_name": f}}})
+    assert name("qwen_image_edit_2511_int8_convrot.safetensors") == "Qwen 2511"
+    assert name("qwen_image_2.1_int8_convrot.safetensors") == "Qwen 2.1"
+    assert name("sub/qwen_image_edit_2509_fp8_e4m3fn.safetensors") == "Qwen 2509"
+    assert name("flux1-kontext-dev-Q4_K_M.gguf") == "Flux1 Kontext"
 
 
 def test_best_workflow_without_a_switch_in_the_main_one(wf_file, best_file):

@@ -70,6 +70,11 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   `negative_prompt` on one node, so `set_prompts` picks the key by side, and follows text
   links (switches, previews) back to the literal text, as in an exported subgraph. It rounds
   images to multiples of 32, so `model_size` uses 32-pixel steps for such a workflow.
+- **Choice labels** (`comfy.model_name`, `_labels`): the page names Fast and Best after the
+  model file each workflow loads, without storage words (int8, fp8, convrot, image, edit),
+  e.g. "Qwen 2511" / "Qwen 2.1"; Best gets "HQ" when both load the same model, and the
+  plain "Fast" / "Best quality" when no loader names one. Ids stay `fast`/`best`, so saved
+  choices keep working; each item keeps the label it ran under (`model`).
 - **The GPU can be shared with another big program** (here a local LLM). Free memory is
   checked through ComfyUI before each restore; the helper pauses listed units only.
 - **The Card layout and caption style were measured** from a hand-made GIMP card
