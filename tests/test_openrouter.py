@@ -30,7 +30,18 @@ MODELS = {"data": [
      "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 4}}},
     {"id": "bytedance-seed/seedream-5-5", "name": "ByteDance Seed: Seedream 5.5", "created": 4,
      "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 10}}},
+    # OpenRouter doesn't mark these; Hugging Face decides
+    {"id": "black-forest-labs/flux-3-image-klein", "name": "Black Forest Labs: FLUX 3 Image Klein", "created": 0,
+     "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 4}}},
+    {"id": "qwen/qwen-image-3", "name": "Qwen: Qwen Image 3", "created": 0,
+     "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 3}}},
 ]}
+
+# Hugging Face's model search, as GET /api/models?search=... answers it
+HF_REPOS = [{"id": i} for i in (
+    "black-forest-labs/flux-3-image-klein", "black-forest-labs/flux-3-image-klein-base",
+    "someone/flux-3-image-klein-gguf", "Qwen/Qwen-Image-2.1", "Qwen/Qwen-Image-3-Bench",
+    "someone/qwen-image-3", "openai/gpt-image-2-tokenizer")]
 
 # OpenRouter's general model list, sorted by use (sort=most-popular)
 POPULAR = {"data": [
@@ -55,10 +66,17 @@ class FakeOpenRouter:
         self.sent = []
         self.listed = []  # catalog paths read
         self.popular = lambda req: httpx.Response(200, json=POPULAR)
+        self.hf = []  # Hugging Face searches
+        self.huggingface = lambda req: httpx.Response(200, json=[
+            r for r in HF_REPOS if req.url.params["search"].lower() in r["id"].lower()])
         self.answer = lambda req: httpx.Response(200, json={"data": [{"b64_json": picture_b64()}]})
 
     def __call__(self, req):
         path = req.url.path
+        if req.url.host == "huggingface.co":
+            assert path == "/api/models"
+            self.hf.append(req.url.params["search"])
+            return self.huggingface(req)
         if path.endswith("/images/models"):
             self.listed.append(path)
             return httpx.Response(200, json=MODELS)
@@ -79,6 +97,7 @@ def fake(monkeypatch):
     f = FakeOpenRouter()
     monkeypatch.setattr(openrouter, "TRANSPORT", httpx.MockTransport(f))
     monkeypatch.setattr(openrouter, "_models", {"at": 0.0, "list": None})
+    monkeypatch.setattr(openrouter, "_hf", {})
     return f
 
 
@@ -298,8 +317,11 @@ def test_fit_keeps_the_shape():
 def test_model_list_is_most_used_first_and_marks_open_weights(client):
     models = client.get("/api/openrouter").json()["models"]
     assert [m["id"] for m in models] == ["bytedance-seed/seedream-5-5", "openai/gpt-image-2",
-                                         "black-forest-labs/flux.2-klein-4b", "google/gemini-3-pro-image"]
-    assert [m["id"] for m in models if m["open"]] == ["black-forest-labs/flux.2-klein-4b"]
+                                         "black-forest-labs/flux.2-klein-4b", "google/gemini-3-pro-image",
+                                         "black-forest-labs/flux-3-image-klein", "qwen/qwen-image-3"]
+    # OpenRouter's marker, or the maker's own Hugging Face repository of the same name
+    assert [m["id"] for m in models if m["open"]] == ["black-forest-labs/flux.2-klein-4b",
+                                                      "black-forest-labs/flux-3-image-klein"]
     assert models[0] == {"id": "bytedance-seed/seedream-5-5", "name": "Seedream 5.5", "open": False}
 
 
@@ -314,6 +336,48 @@ def test_model_list_is_read_once_an_hour(client, fake):
 def test_without_popularity_the_list_is_newest_first(client, fake):
     fake.popular = lambda req: httpx.Response(500, json={"error": {"message": "down"}})
     models = client.get("/api/openrouter").json()["models"]
-    assert [m["id"] for m in models] == ["bytedance-seed/seedream-5-5", "openai/gpt-image-2",
-                                         "google/gemini-3-pro-image", "black-forest-labs/flux.2-klein-4b"]
-    assert not any(m["open"] for m in models)
+    assert [m["id"] for m in models][:4] == ["bytedance-seed/seedream-5-5", "openai/gpt-image-2",
+                                             "google/gemini-3-pro-image", "black-forest-labs/flux.2-klein-4b"]
+    assert [m["id"] for m in models if m["open"]] == ["black-forest-labs/flux-3-image-klein"]
+
+
+def test_hugging_face_is_asked_once_a_day_and_only_when_openrouter_has_no_marker(client, fake, monkeypatch):
+    client.get("/api/openrouter")
+    assert sorted(fake.hf) == ["flux-3-image-klein", "gemini-3-pro-image", "gpt-image-2", "qwen-image-3",
+                               "seedream-5-5"]  # not flux.2-klein-4b: OpenRouter marks it
+    monkeypatch.setattr(openrouter, "_models", {"at": 0.0, "list": None})  # next hourly read
+    client.get("/api/openrouter")
+    assert len(fake.hf) == 5
+
+
+@pytest.mark.parametrize("answer", [
+    lambda req: httpx.Response(503, text="busy"),
+    lambda req: (_ for _ in ()).throw(httpx.ConnectError("no route")),
+])
+def test_without_hugging_face_openrouters_marker_stands(client, fake, answer):
+    fake.huggingface = answer
+    models = client.get("/api/openrouter").json()["models"]
+    assert [m["id"] for m in models if m["open"]] == ["black-forest-labs/flux.2-klein-4b"]
+    assert len(models) == 6
+
+
+def test_a_slow_hugging_face_does_not_hold_up_the_list(client, fake, monkeypatch):
+    monkeypatch.setattr(openrouter, "HF_WAIT", 0.2)
+
+    async def slow(*_, **__):
+        await asyncio.sleep(5)
+    monkeypatch.setattr(httpx.AsyncClient, "get", slow, raising=True)
+    assert asyncio.run(openrouter._open_on_hf(["a/b"])) == set()
+
+
+@pytest.mark.parametrize("model, repos, expected", [
+    ("black-forest-labs/flux.2-klein-4b", ["black-forest-labs/FLUX.2-klein-4B"], True),
+    ("qwen/qwen-image-2.1-turbo", ["Qwen/Qwen-Image-2.1-Turbo"], True),
+    ("minimax/minimax-h3-image", ["MiniMaxAI/MiniMax-H3-Image"], True),
+    ("qwen/qwen-image-3", ["Qwen/Qwen-Image-3-Bench", "someone/qwen-image-3"], False),  # not the maker's
+    ("tencent/hy-image-v3.5-preview", ["tencent/HunyuanImage-3.0"], False),
+    ("krea/krea-2-medium-turbo", ["krea/Krea-2-Turbo"], False),  # close isn't enough
+    ("google/gemini-3-pro-image", [], False),
+])
+def test_hugging_face_match_is_strict(model, repos, expected):
+    assert openrouter.hf_match(model, [{"id": r} for r in repos]) is expected

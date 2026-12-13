@@ -223,7 +223,8 @@ their own [OpenRouter](https://openrouter.ai) account, with or without ComfyUI:
    with OpenRouter first. It is saved for that account (or browser, without sign-in) and
    kept across restarts and updates.
 2. Pick a **Model** there. The list holds OpenRouter's image models that can edit a
-   picture, split into open models (public weights) and closed ones, most used first by
+   picture, split into open models (public weights, as OpenRouter marks them or as the maker
+   publishes them on Hugging Face) and closed ones, most used first by
    OpenRouter's own count; **Other model…** takes any `company/model` name. The suggested default is
    *Nano Banana Pro* (`google/gemini-3-pro-image`), which keeps faces and details faithful
    and takes any photo shape.

@@ -24,7 +24,9 @@ TIMEOUT = float(os.environ.get("OPENROUTER_TIMEOUT", "300"))
 MODEL_ID = re.compile(r"^[\w.\-]+/[\w.:\-]+$")
 KEY = re.compile(r"^[\x21-\x7e]{20,200}$")
 HEADERS = {"X-OpenRouter-Title": "Portrait"}
-TRANSPORT = None  # tests swap in a stand-in for OpenRouter
+TRANSPORT = None  # tests swap in a stand-in for OpenRouter and Hugging Face
+# Hugging Face's public model search, to find open weights OpenRouter doesn't mark
+HF_API = (os.environ.get("HUGGINGFACE_URL") or "https://huggingface.co/api").rstrip("/")
 
 # OpenRouter has no restore workflow, so restores get this prompt
 RESTORE_PROMPT = ("Restore this photo. Make it sharp, clear and clean: remove blur, noise, grain, scratches, "
@@ -143,12 +145,68 @@ async def _ranking(http, key):
     return out
 
 
+# OpenRouter maker -> the Hugging Face accounts that publish its weights (same name if absent)
+HF_ORGS = {"minimax": {"minimaxai"}, "meta": {"meta-llama", "facebook"}, "bytedance-seed": {"bytedance-seed"},
+           "qwen": {"qwen"}, "tencent": {"tencent", "tencent-hunyuan"}, "mistralai": {"mistralai"}}
+HF_TTL = 24 * 3600   # what Hugging Face says is kept for a day
+HF_WAIT = 8          # the model list never waits longer than this for Hugging Face
+HF_MAX = 40          # lookups per list read
+_hf = {}             # model id -> (when looked up, open on Hugging Face)
+
+
+def _norm(name):
+    return re.sub(r"[._\s]+", "-", str(name).lower()).strip("-")
+
+
+def hf_match(model, repos):
+    """True when the maker's own Hugging Face account has a repository with exactly the
+    model's name (dots, dashes and case aside), e.g. black-forest-labs/flux.2-klein-4b ->
+    black-forest-labs/FLUX.2-klein-4B. Anything looser could put a closed model under Open."""
+    maker, slug = model.split("/", 1)
+    slug = slug.split(":", 1)[0]
+    orgs = HF_ORGS.get(maker.lower(), {maker.lower()})
+    for repo in repos if isinstance(repos, list) else ():
+        rid = repo.get("id") or repo.get("modelId") if isinstance(repo, dict) else None
+        if not isinstance(rid, str) or "/" not in rid or repo.get("private"):
+            continue
+        owner, name = rid.split("/", 1)
+        if owner.lower() in orgs and _norm(name) == _norm(slug):
+            return True
+    return False
+
+
+async def _open_on_hf(ids):
+    """The models among ids whose weights the maker publishes on Hugging Face. Looked up once
+    a day each; a slow or unreachable Hugging Face just leaves them as OpenRouter marks them."""
+    now = time.time()
+    todo = [m for m in ids if m not in _hf or now - _hf[m][0] >= HF_TTL][:HF_MAX]
+    if todo:
+        gate = asyncio.Semaphore(8)
+
+        async def one(http, model):
+            async with gate:
+                r = await http.get("/models", params={"search": model.split("/", 1)[1].split(":", 1)[0],
+                                                      "sort": "downloads", "limit": 100})
+                r.raise_for_status()
+                _hf[model] = (time.time(), hf_match(model, r.json()))
+        try:
+            async with httpx.AsyncClient(base_url=HF_API, timeout=HF_WAIT, transport=TRANSPORT) as http:
+                done = await asyncio.wait_for(asyncio.gather(*(one(http, m) for m in todo), return_exceptions=True),
+                                              HF_WAIT)
+            failed = [e for e in done if isinstance(e, Exception)]
+            if failed:
+                log.info("Hugging Face lookups failed for %d models: %r", len(failed), failed[0])
+        except (asyncio.TimeoutError, httpx.HTTPError) as e:
+            log.warning("Hugging Face didn't answer in time: %r", e)
+    return {m for m in ids if m in _hf and _hf[m][1]}
+
+
 async def models(key=None):
     """Image models that can edit a picture (they take an input reference):
     [{"id", "name", "params", "created", "open", "rank"}], most used
     first (OpenRouter's own ranking), then newest. "open" means OpenRouter lists the model's
-    weights as open. Read from OpenRouter at most once an hour; the last list (or []) if it
-    can't be reached."""
+    weights as open, or the maker publishes them on Hugging Face under the same name. Read
+    from OpenRouter at most once an hour; the last list (or []) if it can't be reached."""
     if _models["list"] is not None and time.time() - _models["at"] < MODELS_TTL:
         return _models["list"]
     try:
@@ -169,6 +227,9 @@ async def models(key=None):
     except (httpx.HTTPError, ValueError) as e:
         log.warning("cannot list OpenRouter image models: %r", e)
         return _models["list"] or []
+    on_hf = await _open_on_hf([m["id"] for m in out if not m["open"]])
+    for m in out:
+        m["open"] = m["open"] or m["id"] in on_hf
     out.sort(key=lambda m: (m["rank"] is None, m["rank"] or 0, -m["created"]))
     _models.update(at=time.time(), list=out)
     return out
