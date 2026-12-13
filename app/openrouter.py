@@ -117,51 +117,6 @@ def _short(name, model_id):
     return name[:60] or model_id
 
 
-def _cost(entry):
-    cost = entry.get("cost_usd")
-    if isinstance(cost, bool) or not isinstance(cost, (int, float)) or cost < 0:
-        return None
-    return float(cost)
-
-
-def _endpoint_price(endpoint):
-    """(price of one edit with one input picture, whether it can cost more) for one provider,
-    or (None, True) when the provider prices pictures by size (per token)."""
-    out, inp, more = [], [], False
-    for p in endpoint.get("pricing") or ():
-        if not isinstance(p, dict) or _cost(p) is None:
-            continue
-        billable, per_picture = p.get("billable"), p.get("unit") == "image"
-        if billable == "output_image":
-            if not per_picture:
-                return None, True
-            if p.get("variant"):
-                more = True
-            else:
-                out.append(_cost(p))
-        elif billable == "input_image":
-            if per_picture:
-                inp.append(_cost(p))
-            else:
-                more = True
-    if not out:
-        return None, True
-    return min(out) + (min(inp) if inp else 0.0), more
-
-
-def price(data):
-    """{"price": US dollars for one picture, "price_from": True when it can cost more} from
-    OpenRouter's endpoints answer for a model: the cheapest provider that charges per picture.
-    price is None when every provider charges by size instead."""
-    best = (None, True)
-    for endpoint in (data or {}).get("endpoints") or ():
-        if isinstance(endpoint, dict):
-            cost, more = _endpoint_price(endpoint)
-            if cost is not None and (best[0] is None or cost < best[0]):
-                best = (cost, more)
-    return {"price": None if best[0] is None else round(best[0], 4), "price_from": best[1]}
-
-
 async def _json(http, path, key, **params):
     r = await http.get(path, params=params or None, headers=_auth(key) if key else HEADERS)
     r.raise_for_status()
@@ -188,22 +143,9 @@ async def _ranking(http, key):
     return out
 
 
-async def _prices(http, key, ids):
-    gate = asyncio.Semaphore(8)
-
-    async def one(model):
-        async with gate:
-            try:
-                return price(await _json(http, f"/images/models/{model}/endpoints", key))
-            except (httpx.HTTPError, ValueError) as e:
-                log.info("no OpenRouter price for %s: %r", model, e)
-                return {"price": None, "price_from": True}
-    return dict(zip(ids, await asyncio.gather(*(one(m) for m in ids))))
-
-
 async def models(key=None):
     """Image models that can edit a picture (they take an input reference):
-    [{"id", "name", "params", "created", "open", "rank", "price", "price_from"}], most used
+    [{"id", "name", "params", "created", "open", "rank"}], most used
     first (OpenRouter's own ranking), then newest. "open" means OpenRouter lists the model's
     weights as open. Read from OpenRouter at most once an hour; the last list (or []) if it
     can't be reached."""
@@ -224,12 +166,9 @@ async def models(key=None):
                 rank, open_weights = ranking.get(m["id"], (None, False))
                 out.append({"id": m["id"], "name": _short(m.get("name"), m["id"]), "params": params,
                             "created": m.get("created") or 0, "open": open_weights, "rank": rank})
-            prices = await _prices(http, key, [m["id"] for m in out])
     except (httpx.HTTPError, ValueError) as e:
         log.warning("cannot list OpenRouter image models: %r", e)
         return _models["list"] or []
-    for m in out:
-        m.update(prices[m["id"]])
     out.sort(key=lambda m: (m["rank"] is None, m["rank"] or 0, -m["created"]))
     _models.update(at=time.time(), list=out)
     return out
