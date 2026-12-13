@@ -102,6 +102,7 @@ def submit(item):
     if on_gpu(item):
         item["quality"] = comfy.pick_quality(item.get("quality"))
         item["steps"] = comfy.steps_for(item["quality"])
+        item["model"] = comfy.label_for(item["quality"])  # as named when it ran
     item["state"] = "queued"
     store.save(item)
     (_wake if on_gpu(item) else _cpu_wake).set()
@@ -200,7 +201,7 @@ async def _comfy(item, picture, size, prompts=None):
 async def _restore(item):
     source = store.get_image(item, "source.png")
     target = tuple(item["target_size"])
-    size = comfy.model_size(*target)
+    size = comfy.model_size(*target, item.get("quality"))
     # the model's shape at target width; the extra rows at the bottom are trimmed
     fit = (target[0], round(target[0] * size[1] / size[0]))
     send = size if source.width >= size[0] else source.size
@@ -226,7 +227,7 @@ async def _sticker(item):
     started = time.time()
     source = store.get_image(item, "source.png")
     if item.get("mode") == "cartoon":
-        size = comfy.model_size(*source.size)
+        size = comfy.model_size(*source.size, item.get("quality"))
         picture = source.resize(size, Image.LANCZOS) if source.width >= size[0] else source
         drawn = await _comfy(item, picture, size, (item["prompt"], item.get("avoid", "")))
         if drawn is None:
@@ -235,7 +236,7 @@ async def _sticker(item):
         _set(item, progress={"phase": "cutting", "phase_started": time.time()})
         cut = await asyncio.to_thread(sticker.cut_white, drawn)
     elif item.get("polish"):  # a cartoon redrawn crisp by the AI first, then cut out as usual
-        size = comfy.model_size(*source.size)
+        size = comfy.model_size(*source.size, item.get("quality"))
         picture = source.resize(size, Image.LANCZOS) if source.width >= size[0] else source
         drawn = await _comfy(item, picture, size, (item["prompt"], item.get("avoid", "")))
         if drawn is None:

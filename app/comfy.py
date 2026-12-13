@@ -6,6 +6,9 @@ step in front of the model (set to an exact size), the sampler seed, and, if the
 workflow has one, the on/off switch between a fast few-step mode and the full one
 (for example "Enable 4steps LoRA?"). Everything else, prompt included, comes from
 the workflow file.
+
+An optional second workflow (COMFYUI_WORKFLOW_BEST) can run Best quality on another
+model, for example Qwen Image 2.1; Fast then runs the main workflow in its fast mode.
 """
 import asyncio
 import io
@@ -13,6 +16,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 import uuid
 from pathlib import Path
@@ -23,6 +27,7 @@ from PIL import Image
 
 URL = (os.environ.get("COMFYUI_URL") or "").rstrip("/")
 WORKFLOW = Path(os.environ.get("COMFYUI_WORKFLOW") or "/config/comfyui-workflow.json")
+BEST_WORKFLOW = Path(os.environ.get("COMFYUI_WORKFLOW_BEST") or "/config/comfyui-workflow-best.json")
 TIMEOUT = float(os.environ.get("COMFYUI_TIMEOUT", "900"))
 
 # Resize nodes that pick their own output size; replaced with an exact resize
@@ -31,6 +36,8 @@ OUTPUT_NODES = {"SaveImage", "SaveImageAdvanced", "PreviewImage"}
 SAMPLERS = {"KSampler", "KSamplerAdvanced", "SamplerCustom", "SamplerCustomAdvanced"}
 SEEDS = SAMPLERS | {"RandomNoise"}
 MULTIPLE = 16  # the model works in 16-pixel steps
+# text encoders that round the picture to 32-pixel steps themselves (Qwen Image 2.1)
+ENCODERS_32 = {"TextEncodeQwenImage21"}
 MEGAPIXELS = float(os.environ.get("COMFYUI_MEGAPIXELS", "1.0"))
 QUALITIES = ("fast", "best")
 log = logging.getLogger("portrait.comfy")
@@ -44,16 +51,18 @@ def enabled():
     return bool(URL) and WORKFLOW.exists()
 
 
-def model_size(w, h):
-    """Size the model works at: about MEGAPIXELS, multiples of 16, as close as possible
+def model_size(w, h, quality=None):
+    """Size the model works at: about MEGAPIXELS, multiples of 16 (32 for a workflow whose
+    encoder rounds to 32, so it doesn't resize the picture again), as close as possible
     to the card's shape and never wider (the extra height is trimmed afterwards).
     Qwen Image Edit keeps the picture faithful near 1 MP and starts redrawing it when
     asked for much more."""
     target = MEGAPIXELS * 1_000_000
+    step = quality_info().get("multiple", {}).get(quality) or MULTIPLE
     best = None
-    for mw in range(MULTIPLE * 32, MULTIPLE * 160, MULTIPLE):
+    for mw in range(512, 2560, step):
         mh = -(-mw * h // w)            # at least the card's height for this width
-        mh = -(-mh // MULTIPLE) * MULTIPLE
+        mh = -(-mh // step) * step
         if abs(mw * mh - target) > 0.1 * target:
             continue
         err = mh / mw - h / w            # extra height to trim, as a share
@@ -62,26 +71,53 @@ def model_size(w, h):
     return best[1], best[2]
 
 
-def _prompt_node(wf, link):
-    """The text node feeding a sampler input, following conditioning links back."""
+def _text_input(wf, inputs, keys, seen):
+    """(inputs, key) of the literal text behind one of keys, following text links back
+    through plain text nodes, switches and previews (as in an exported subgraph)."""
+    for key in keys:
+        value = inputs.get(key)
+        if isinstance(value, str):
+            return inputs, key
+        if _link(value, wf) and value[0] not in seen:
+            seen.add(value[0])
+            node = wf[value[0]]["inputs"]
+            if wf[value[0]]["class_type"] == "ComfySwitchNode" and _link(node.get("switch"), wf):
+                on = wf[node["switch"][0]]["inputs"].get("value")
+                branch = ("on_true" if on else "on_false",) if isinstance(on, bool) else ()
+                found = _text_input(wf, node, branch, seen)
+            else:
+                found = _text_input(wf, node, ("value", "text", "prompt", "string", "source"), seen)
+            if found:
+                return found
+    return None
+
+
+def _prompt_node(wf, link, side="positive"):
+    """The text input feeding a sampler input, following conditioning links back. A node
+    with both texts (Text Encode Qwen Image 2.1) gives its negative_prompt to the
+    negative side."""
     seen = set()
     while isinstance(link, list) and link[0] in wf and link[0] not in seen:
         seen.add(link[0])
         inputs = wf[link[0]]["inputs"]
-        for key in ("prompt", "text"):
-            if isinstance(inputs.get(key), str):
-                return inputs, key
+        keys = ("negative_prompt",) if side == "negative" and "negative_prompt" in inputs else ("prompt", "text")
+        hit = _text_input(wf, inputs, keys, set(seen))
+        if hit:
+            return hit
+        if any(k in inputs for k in keys):
+            return None
         link = inputs.get("conditioning")
     return None
 
 
 def set_prompts(wf, positive, negative):
-    """Replace the workflow's own prompt (what to make, and what to avoid)."""
+    """Replace the workflow's own prompt (what to make, and what to avoid). A workflow
+    without a negative text (CFG 1) just gets the positive one."""
     samplers = [n for n in wf.values() if n["class_type"] in SAMPLERS]
     found = False
     for s in samplers:
         for side, text in (("positive", positive), ("negative", negative)):
-            hit = _prompt_node(wf, s["inputs"].get(side))
+            hit = _prompt_node(wf, s["inputs"].get(side), side)
             if hit:
                 hit[0][hit[1]] = text
                 found = found or side == "positive"
@@ -147,31 +183,95 @@ def _steps(wf):
     return None
 
 
+def best_file():
+    """The separate Best quality workflow, or None if there isn't one."""
+    return BEST_WORKFLOW if BEST_WORKFLOW.is_file() else None
+
+
+def workflow_for(quality):
+    """The workflow file a job of this quality runs."""
+    return best_file() if quality == "best" and best_file() else WORKFLOW
+
+
+LOADERS = {"UNETLoader": "unet_name", "UnetLoaderGGUF": "unet_name", "CheckpointLoaderSimple": "ckpt_name"}
+# parts of a model file name that say how it is stored, not which model it is
+_STORAGE = re.compile(r"^(image|edit|int[48]|fp(8|16|32)|bf16|nf4|convrot|scaled|e4m3fn|e5m2|gguf|q\d.*)$")
+
+
+def model_name(wf):
+    """A short name for the model a workflow loads ("Qwen 2511" for
+    qwen_image_edit_2511_int8_convrot.safetensors), or None."""
+    for n in wf.values():
+        key = LOADERS.get(n["class_type"])
+        name = n["inputs"].get(key) if key else None
+        if isinstance(name, str):
+            stem = re.sub(r"\.(safetensors|gguf|ckpt|pt|pth|bin)$", "", name.rsplit("/", 1)[-1], flags=re.I)
+            parts = [w for w in re.split(r"[_\-\s]+", stem) if w and not _STORAGE.match(w.lower())]
+            if parts:
+                return " ".join(w[0].upper() + w[1:] for w in parts[:2])
+    return None
+
+
+def _labels(fast_wf, best_wf):
+    """What the page calls each quality: the model's name, "HQ" added to Best when both
+    run the same model; Fast / Best quality when the name is unknown."""
+    fast, best = model_name(fast_wf), model_name(best_wf)
+    if not fast or not best:
+        return {"fast": "Fast", "best": "Best quality"}
+    return {"fast": fast, "best": best + " HQ" if best == fast else best}
+
+
+def _multiple(wf):
+    return 32 if any(n["class_type"] in ENCODERS_32 for n in wf.values()) else MULTIPLE
+
+
 _info = {"mtime": None, "value": None}
 
 
-def quality_info():
-    """{"default": "fast"|"best"|None, "steps": {"fast": n, "best": n} or {None: n}} for
-    the workflow file as it is now; read again whenever the file changes."""
+def _mtime(path):
     try:
-        mtime = (str(WORKFLOW), WORKFLOW.stat().st_mtime)
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def quality_info():
+    """{"default": "fast"|"best"|None, "steps": {"fast": n, "best": n} or {None: n},
+    "multiple": the same keys, pixel step of each, "labels": {"fast": name, "best": name}
+    when there is a choice} for the workflow files as they are now; read again whenever
+    a file changes.
+
+    With a Best workflow, Fast is the main workflow (in its fast mode, if it has a
+    switch) and Best is the Best workflow as it is; the main file's switch, if any, gives
+    the starting choice, else Fast."""
+    try:
+        mtime = (str(WORKFLOW), _mtime(WORKFLOW), str(BEST_WORKFLOW), _mtime(BEST_WORKFLOW))
         if _info["mtime"] != mtime:
             wf = json.loads(WORKFLOW.read_text())
             found = speed_switch(wf)
+            default = None
             if found:
                 flag, on_is_fast = found
-                on = bool(wf[flag]["inputs"].get("value"))
+                default = "fast" if bool(wf[flag]["inputs"].get("value")) == on_is_fast else "best"
+            if best_file():
+                best = json.loads(BEST_WORKFLOW.read_text())
+                set_quality(wf, "fast")
+                value = {"default": default or "fast", "steps": {"fast": _steps(wf), "best": _steps(best)},
+                         "multiple": {"fast": _multiple(wf), "best": _multiple(best)},
+                         "labels": _labels(wf, best)}
+            elif found:
                 steps = {}
                 for q in QUALITIES:
                     set_quality(wf, q)
                     steps[q] = _steps(wf)
-                value = {"default": "fast" if on == on_is_fast else "best", "steps": steps}
+                value = {"default": default, "steps": steps,
+                         "multiple": {q: _multiple(wf) for q in QUALITIES}, "labels": _labels(wf, wf)}
             else:
-                value = {"default": None, "steps": {None: _steps(wf)}}
+                value = {"default": None, "steps": {None: _steps(wf)}, "multiple": {None: _multiple(wf)}}
             _info.update(mtime=mtime, value=value)
         return _info["value"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {"default": None, "steps": {None: None}}
+        return {"default": None, "steps": {None: None}, "multiple": {}}
 
 
 def pick_quality(asked):
@@ -182,16 +282,22 @@ def pick_quality(asked):
     return asked if asked in QUALITIES else info["default"]
 
 
+def label_for(quality):
+    return quality_info().get("labels", {}).get(quality)
+
+
 def steps_for(quality):
     steps = quality_info()["steps"]
     return steps.get(quality) or steps.get(None)
 
 
 def _prepare(image_name, size, prompts=None, quality=None):
-    wf = json.loads(WORKFLOW.read_text())
+    path = workflow_for(quality)
+    wf = json.loads(path.read_text())
     if prompts:
         set_prompts(wf, *prompts)
-    set_quality(wf, quality)
+    if path == WORKFLOW:
+        set_quality(wf, quality)  # the Best workflow runs as it is
     loaders = [k for k, n in wf.items() if n["class_type"] == "LoadImage"]
     if len(loaders) != 1:
         raise ComfyError("The workflow must have exactly one Load Image node.")
@@ -219,7 +325,8 @@ async def restore(picture: Image.Image, size, on_progress=lambda p: None, prompt
 
     on_progress gets {"phase": queued|loading|steps|finishing, "step", "steps"}.
     prompts, if given, is (positive, negative) and replaces the workflow's own.
-    quality "fast" or "best" flips the workflow's speed switch, if it has one.
+    quality "fast" or "best" flips the workflow's speed switch, if it has one, or runs the
+    Best workflow for "best" when there is one.
     """
     buf = io.BytesIO()
     picture.save(buf, "PNG")

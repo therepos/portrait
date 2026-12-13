@@ -132,11 +132,11 @@
         <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
       </label>
       <fieldset id="restoreQuality" class="choices" hidden>
-        <legend>Quality</legend>
+        <legend>Model</legend>
         <label class="choice"><input type="radio" name="restoreQuality" value="fast">
-          <span>Fast<small data-time="fast"></small></span></label>
+          <span><span data-label="fast">Fast</span><small data-time="fast"></small></span></label>
         <label class="choice"><input type="radio" name="restoreQuality" value="best">
-          <span>Best quality<small data-time="best"></small></span></label>
+          <span><span data-label="best">Best quality</span><small data-time="best"></small></span></label>
       </fieldset>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
@@ -289,11 +289,11 @@
           </div>
         </div>
         <fieldset id="stickerQuality" class="choices" hidden>
-          <legend>Quality</legend>
+          <legend>Model</legend>
           <label class="choice"><input type="radio" name="stickerQuality" value="fast">
-            <span>Fast<small data-time="fast"></small></span></label>
+            <span><span data-label="fast">Fast</span><small data-time="fast"></small></span></label>
           <label class="choice"><input type="radio" name="stickerQuality" value="best">
-            <span>Best quality<small data-time="best"></small></span></label>
+            <span><span data-label="best">Best quality</span><small data-time="best"></small></span></label>
         </fieldset>
         <label class="switch"><input id="stickerBorder" type="checkbox" checked> White outline</label>
         <div class="row">
@@ -394,10 +394,12 @@ function askToPause(info) {
 
 // ---- quality (Fast or Best), when the AI workflow has a switch for it ----
 const QUALITY_WORDS = { fast: "Fast", best: "Best quality" };
+const qualityWord = (q) => (config.quality && config.quality.labels && config.quality.labels[q]) || QUALITY_WORDS[q];
 function fillQuality(box, saved) {
   const q = config.quality;
   if (box === "restoreQuality") $(box).hidden = !q || !config.can_restore;
   if (!q) return;
+  $(box).querySelectorAll("[data-label]").forEach((el) => { el.textContent = qualityWord(el.dataset.label); });
   const tip = { fast: "Can be a little soft.", best: "Sharpest result." };
   $(box).querySelectorAll("[data-time]").forEach((el) => {
     const t = minutes(q.seconds[el.dataset.time]);
@@ -462,7 +464,7 @@ function describe(it) {
     it.polish ? "Polished and cut out" : "Cut out";
   if (it.state === "done") return it.kind === "card" ? new Date(it.created * 1000).toLocaleString() :
     "Restored" + (it.seconds ? " in " + minutes(it.seconds).replace("about ", "") : "") +
-    (it.quality ? " · " + QUALITY_WORDS[it.quality] : "");
+    (it.quality ? " · " + (it.model || QUALITY_WORDS[it.quality]) : "");
   if (it.state === WAITING) return phaseWords.waiting;
   if (it.state === "error") return it.error || "Failed";
   if (it.state === "cancelled") return "Cancelled";
@@ -531,7 +533,7 @@ function renderList(boxId, emptyId, list) {
         if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
         if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
         if (it.kind === "restore" && it.quality === "fast" && config.quality && config.can_restore)
-          add("Redo in Best quality", () => startRestores([it.id], "best"));
+          add("Redo with " + qualityWord("best"), () => startRestores([it.id], "best"));
       }
       if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
         add("Try again", () => startRestores([it.id]), true);

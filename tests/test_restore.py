@@ -47,14 +47,45 @@ def plain_workflow():
     return wf
 
 
+def qwen21_workflow():
+    """A Qwen Image 2.1 edit workflow: one encoder node gives both texts and the latent."""
+    return {
+        "1": {"class_type": "LoadImage", "inputs": {"image": "x.png"}},
+        "2": {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": ["1", 0], "upscale_method": "lanczos",
+                                                                  "megapixels": 1.0, "resolution_steps": 32}},
+        "3": {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_2.1_int8_convrot.safetensors"}},
+        "6": {"class_type": "QwenImage21Cache", "inputs": {"model": ["3", 0], "device": "auto", "dtype": "default"}},
+        "7": {"class_type": "TextEncodeQwenImage21", "inputs": {"prompt": "restore", "negative_prompt": "",
+                                                               "resolution": 0, "images.image_1": ["2", 0]}},
+        "8": {"class_type": "KSampler", "inputs": {"seed": 0, "steps": 25, "cfg": 1.0, "model": ["6", 0],
+                                                   "positive": ["7", 0], "negative": ["7", 1],
+                                                   "latent_image": ["7", 2]}},
+        "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0]}},
+        "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0]}},
+    }
+
+
 @pytest.fixture
 def wf_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(comfy, "BEST_WORKFLOW", tmp_path / "no-best.json")
+
     def use(wf):
         p = tmp_path / f"wf-{time.monotonic_ns()}.json"
         p.write_text(json.dumps(wf))
         monkeypatch.setattr(comfy, "WORKFLOW", p)
         return p
     use(workflow())
+    return use
+
+
+@pytest.fixture
+def best_file(monkeypatch, tmp_path):
+    def use(wf):
+        p = tmp_path / f"best-{time.monotonic_ns()}.json"
+        p.write_text(json.dumps(wf))
+        monkeypatch.setattr(comfy, "BEST_WORKFLOW", p)
+        return p
+    use(qwen21_workflow())
     return use
 
 
@@ -82,7 +113,9 @@ def test_workflow_without_a_switch_is_left_alone():
 
 
 def test_quality_info_reads_the_workflow_file(wf_file):
-    assert comfy.quality_info() == {"default": "fast", "steps": {"fast": 4, "best": 40}}
+    assert comfy.quality_info() == {"default": "fast", "steps": {"fast": 4, "best": 40},
+                                    "multiple": {"fast": 16, "best": 16},
+                                    "labels": {"fast": "Fast", "best": "Best quality"}}
     wf_file(workflow(fast=False))
     assert comfy.quality_info()["default"] == "best"
     assert comfy.pick_quality("") == "best" and comfy.pick_quality("fast") == "fast"
@@ -97,6 +130,83 @@ def test_prepare_sets_the_switch_for_each_job(wf_file):
     assert wf["168"]["inputs"]["value"] is False and wf["41"]["inputs"]["image"] == "in.png"
     wf, _, _ = comfy._prepare("in.png", (512, 512), quality="fast")
     assert wf["168"]["inputs"]["value"] is True
+
+
+def test_best_workflow_runs_best_quality(wf_file, best_file):
+    info = comfy.quality_info()
+    assert info["default"] == "fast" and info["steps"] == {"fast": 4, "best": 25}
+    wf, _, samplers = comfy._prepare("in.png", (512, 512), quality="best")
+    assert wf["7"]["class_type"] == "TextEncodeQwenImage21" and samplers == {"8"}
+    assert wf["1"]["inputs"]["image"] == "in.png"
+    assert wf["2"]["class_type"] == "ImageScale" and wf["2"]["inputs"]["width"] == 512  # exact size
+    assert wf["8"]["inputs"]["seed"] != 0
+    wf, _, _ = comfy._prepare("in.png", (512, 512), quality="fast")
+    assert wf["168"]["inputs"]["value"] is True  # Fast: the main workflow in its fast mode
+    assert comfy.steps_for("best") == 25 and comfy.steps_for("fast") == 4
+    wf_file(workflow(fast=False))
+    assert comfy.quality_info()["default"] == "best"  # the main file's switch still sets the start
+    wf, _, _ = comfy._prepare("in.png", (512, 512), quality="fast")
+    assert wf["168"]["inputs"]["value"] is True
+
+
+def test_choices_are_named_after_the_models(client, wf_file, best_file):
+    main_wf = workflow()
+    main_wf["161"] = {"class_type": "UNETLoader", "inputs": {"unet_name": "qwen_image_edit_2511_int8_convrot.safetensors"}}
+    main_wf["152"]["inputs"]["model"] = ["161", 0]
+    wf_file(main_wf)
+    assert client.get("/api/config").json()["quality"]["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2.1"}
+    item = upload(client)
+    started = client.post("/api/restores/start", data={"ids": item["id"], "quality": "best"}).json()["items"][0]
+    assert started["model"] == "Qwen 2.1"  # kept with the item, as named when it ran
+    best_file(main_wf)                     # same model on both sides: Best says so
+    assert comfy.quality_info()["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2511 HQ"}
+    comfy.BEST_WORKFLOW.unlink()
+    assert comfy.quality_info()["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2511 HQ"}
+    wf_file(workflow())                    # no model loader to name: the plain words
+    assert comfy.quality_info()["labels"] == {"fast": "Fast", "best": "Best quality"}
+
+
+def test_model_names_are_short():
+    def name(f):
+        return comfy.model_name({"1": {"class_type": "UNETLoader", "inputs": {"unet_name": f}}})
+    assert name("qwen_image_edit_2511_int8_convrot.safetensors") == "Qwen 2511"
+    assert name("qwen_image_2.1_int8_convrot.safetensors") == "Qwen 2.1"
+    assert name("sub/qwen_image_edit_2509_fp8_e4m3fn.safetensors") == "Qwen 2509"
+    assert name("flux1-kontext-dev-Q4_K_M.gguf") == "Flux1 Kontext"
+
+
+def test_best_workflow_without_a_switch_in_the_main_one(wf_file, best_file):
+    wf_file(plain_workflow())
+    assert comfy.quality_info()["default"] == "fast"
+    assert comfy.quality_info()["steps"] == {"fast": 30, "best": 25}
+    assert comfy.pick_quality("best") == "best"
+    wf, _, _ = comfy._prepare("in.png", (512, 512), quality="fast")
+    assert wf["169"]["class_type"] == "KSampler"
+
+
+def test_qwen21_works_in_32_pixel_steps(wf_file, best_file):
+    w, h = comfy.model_size(1200, 1541, "best")
+    assert w % 32 == 0 and h % 32 == 0 and abs(w * h - 1_000_000) <= 100_000
+    assert comfy.model_size(1000, 1300, "fast") == comfy.model_size(1000, 1300)  # unchanged
+
+
+def test_sticker_prompts_reach_the_qwen21_encoder():
+    wf = qwen21_workflow()
+    comfy.set_prompts(wf, "draw a sticker", "photo")
+    assert wf["7"]["inputs"]["prompt"] == "draw a sticker" and wf["7"]["inputs"]["negative_prompt"] == "photo"
+
+
+def test_sticker_prompts_follow_an_exported_subgraph():
+    wf = qwen21_workflow()
+    wf["20"] = {"class_type": "PrimitiveBoolean", "inputs": {"value": False}}
+    wf["21"] = {"class_type": "ComfySwitchNode", "inputs": {"switch": ["20", 0], "on_false": "restore",
+                                                            "on_true": ["22", 0]}}
+    wf["22"] = {"class_type": "TextGenerateV2", "inputs": {"prompt": "restore"}}
+    wf["23"] = {"class_type": "PreviewAny", "inputs": {"source": ["21", 0]}}
+    wf["7"]["inputs"]["prompt"] = ["23", 0]
+    comfy.set_prompts(wf, "draw a sticker", "photo")
+    assert wf["21"]["inputs"]["on_false"] == "draw a sticker"
+    assert wf["7"]["inputs"]["negative_prompt"] == "photo"
 
 
 def test_estimate_follows_the_quality(wf_file):
@@ -137,6 +247,11 @@ def upload(client, name="a.png"):
     r = client.post("/api/restores", files={"photo": (name, png(), "image/png")})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def test_config_offers_best_workflow(client, best_file):
+    q = client.get("/api/config").json()["quality"]
+    assert q["steps"] == {"fast": 4, "best": 25}
 
 
 def test_config_offers_the_choice(client, wf_file):

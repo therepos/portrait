@@ -153,6 +153,7 @@ card); custom sizes are interpolated from their shape.
 | `MAX_QUEUED` | `5` | Unfinished restores and stickers one person may have at once |
 | `COMFYUI_URL` | unset | ComfyUI address, e.g. `http://comfyui:8188`. Enables **Restore with AI** |
 | `COMFYUI_WORKFLOW` | `/config/comfyui-workflow.json` | API-format workflow file |
+| `COMFYUI_WORKFLOW_BEST` | `/config/comfyui-workflow-best.json` | Optional second workflow for **Best quality** (see below) |
 | `COMFYUI_TIMEOUT` | `900` | Seconds to wait for one restore |
 | `COMFYUI_MEGAPIXELS` | `1.0` | Size the model works at; the result is scaled to the card |
 | `GPU_HELPER_URL` | unset | Address of the GPU helper container (see below) |
@@ -177,7 +178,25 @@ on/off (Boolean) node, as in ComfyUI's Qwen Image Edit template with its *Enable
 LoRA?* switch, the page offers **Fast** (the side with fewer steps) and **Best quality**
 (the other side) and sets that on/off node for each job. The way it is set in your file
 is the starting choice. Without such a switch the choice is not shown and the workflow
-runs as it is. AI stickers use the same workflow with the
+runs as it is.
+
+**Best quality on another model:** put a second API-format workflow at
+`/config/comfyui-workflow-best.json` (or set `COMFYUI_WORKFLOW_BEST`), for example one made
+from ComfyUI's *Qwen Image 2.1: Image Edit* template. Then **Best quality** runs that file as
+it is, and **Fast** runs the main workflow in its fast mode (or as it is, if it has no
+switch). The choice is always shown; the main file's switch, if any, sets the starting
+choice, else Fast. The app changes the same few things in it (image, resize, seed, and for
+stickers the prompts). For *Text Encode Qwen Image 2.1*, which holds both texts, the
+sticker style goes in `prompt` and its "avoid" text in `negative_prompt` (unused at CFG 1);
+the app keeps the picture in 32-pixel steps there, as that node rounds to 32. Remove the
+file to go back to one workflow.
+
+The page names each choice after the model its workflow loads (from the *Load Diffusion
+Model* file name, e.g. **Qwen 2511** and **Qwen 2.1**); when both run the same model,
+Best gets **HQ** added (**Qwen 2511 HQ**). Without a model loader it shows **Fast** and
+**Best quality**.
+
+AI stickers use the same workflow with the
 sticker style put in place of its prompts: the text node feeding the sampler's
 *positive* input gets the style's description, the one feeding *negative* gets its
 "avoid" text. It sends the framed crop at the photo's own

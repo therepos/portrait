@@ -151,7 +151,7 @@ def _qualities():
     info = comfy.quality_info()
     if info["default"] is None:
         return None
-    return {"default": info["default"], "steps": info["steps"],
+    return {"default": info["default"], "steps": info["steps"], "labels": info["labels"],
             "seconds": {q: round(jobs.typical(q)) for q in comfy.QUALITIES}}
 
 
@@ -207,7 +207,7 @@ def _thumb_of_source(item, im):
 
 def _public(item):
     keep = ("id", "kind", "created", "state", "error", "name", "seconds", "progress", "eta_seconds",
-            "target_size", "origin", "mode", "style", "border", "polish", "quality")
+            "target_size", "origin", "mode", "style", "border", "polish", "quality", "model")
     return {k: item[k] for k in keep if k in item}
 
 

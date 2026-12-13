@@ -44,7 +44,7 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 | `app/fonts.py` | Built-in and uploaded fonts, same-capital-height sizing, Chinese fallback |
 | `app/jobs.py` | Queues: AI (restores, cartoon stickers) and CPU (cut-outs); progress, time left, GPU pause per batch |
 | `app/sticker.py` | Cut-out mask (ISNet anime), anime upscaler, white-background cut-out, 512×512 WebP |
-| `app/comfy.py` | ComfyUI client: edits the workflow (input, size, seed), live step progress |
+| `app/comfy.py` | ComfyUI client: picks the workflow, edits it (input, size, seed, quality), live step progress |
 | `app/gpu.py` / `app/broker.py` | App side / helper container that pauses systemd units over D-Bus |
 | `app/auth.py` | Single-account sign-in with signed cookies and lockout |
 | `app/store.py` | History items and settings on disk under `DATA_DIR` |
@@ -64,6 +64,17 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   switches on the same node follow. No such switch, no choice in the page. The file's own
   setting is the default; each item keeps its `quality` and `steps`, and learned timings
   are kept per quality (`step.fast`, ...), since the fast mode steps quicker.
+- **Best on another model** (`comfy.workflow_for`): if `COMFYUI_WORKFLOW_BEST` exists, Best
+  runs it as it is and Fast runs the main workflow with its fast switch on; both files are
+  re-read when either changes (`quality_info`). Text Encode Qwen Image 2.1 has `prompt` and
+  `negative_prompt` on one node, so `set_prompts` picks the key by side, and follows text
+  links (switches, previews) back to the literal text, as in an exported subgraph. It rounds
+  images to multiples of 32, so `model_size` uses 32-pixel steps for such a workflow.
+- **Choice labels** (`comfy.model_name`, `_labels`): the page names Fast and Best after the
+  model file each workflow loads, without storage words (int8, fp8, convrot, image, edit),
+  e.g. "Qwen 2511" / "Qwen 2.1"; Best gets "HQ" when both load the same model, and the
+  plain "Fast" / "Best quality" when no loader names one. Ids stay `fast`/`best`, so saved
+  choices keep working; each item keeps the label it ran under (`model`).
 - **The GPU can be shared with another big program** (here a local LLM). Free memory is
   checked through ComfyUI before each restore; the helper pauses listed units only.
 - **The Card layout and caption style were measured** from a hand-made GIMP card
