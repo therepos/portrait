@@ -36,6 +36,7 @@
   label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
   input[type=text], input[type=password] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
                      border-radius: 8px; padding: 10px 12px; width: 100%; }
+  input.saved::placeholder { color: var(--text); opacity: .85; }
   input[type=file] { font: inherit; color: var(--text); }
   input[type=number], select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
                                border-radius: 8px; padding: 10px 12px; width: 100%; }
@@ -1154,6 +1155,9 @@ function fillOpenRouter() {
     o.unreadable ? "Your saved key can't be read any more (the server's secret changed). Enter it again." :
     "No key saved yet. You can create one at openrouter.ai/keys. It is kept encrypted on this server and never shown again.";
   $("orKeyRemove").hidden = !(o.saved || o.unreadable);
+  // The saved key is never sent to the page: the box shows its last four as a placeholder only
+  $("orKey").placeholder = o.saved ? "•••• " + o.hint : "sk-or-…";
+  $("orKey").classList.toggle("saved", !!o.saved);
   const sel = $("orModel");
   sel.innerHTML = "";
   // OpenRouter's own order (most used first), split by whether the model's weights are open
@@ -1195,7 +1199,8 @@ $("openSettings").addEventListener("click", openSettings);
 document.querySelectorAll("[data-settings]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); openSettings(); }));
 $("orKeySave").addEventListener("click", async () => {
   const key = $("orKey").value.trim();
-  if (!key) return orStatus("Paste your OpenRouter API key first.", true);
+  if (!key) return orStatus((config.openrouter || {}).saved ? "Your key is already saved. Paste a new one to replace it." :
+                            "Paste your OpenRouter API key first.", true);
   orStatus("Checking the key with OpenRouter…");
   const res = await fetch("api/openrouter/key", { method: "PUT", headers: { "Content-Type": "application/json" },
                                                   body: JSON.stringify({ key }) });
