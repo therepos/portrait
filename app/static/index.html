@@ -340,8 +340,7 @@
     </div>
     <label>Model
       <select id="orModel"></select></label>
-    <p class="muted" style="margin:0">Most used first, by OpenRouter's own count. Open models have public weights.
-      Prices are what OpenRouter lists for one picture; your account shows what was charged.</p>
+    <p class="muted" style="margin:0">Most used first, by OpenRouter's own count. Open models have public weights.</p>
     <div id="orOther" class="row" hidden>
       <input id="orModelOther" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="company/model"
              style="width:auto">
@@ -1149,12 +1148,6 @@ async function reloadConfig() {
 // ---- settings: this account's own OpenRouter key and model ----
 const orStatus = (m, e) => setStatus($("orStatus"), m, e);
 let orModels = [];
-// One picture: OpenRouter's price per picture, or "priced by size" when it charges by size
-function orPrice(m) {
-  if (typeof m.price !== "number") return "priced by size";
-  const usd = "$" + (m.price >= 1 || Math.round(m.price * 1000) % 10 === 0 ? m.price.toFixed(2) : m.price.toFixed(3));
-  return (m.price_from ? "from " : "") + usd + " a picture";
-}
 function fillOpenRouter() {
   const o = config.openrouter || {};
   $("orKeyState").textContent = o.saved ? "A key ending in " + o.hint + " is saved for your account. Enter a new one to replace it." :
@@ -1168,7 +1161,7 @@ function fillOpenRouter() {
     const group = document.createElement("optgroup");
     group.label = label;
     for (const m of orModels.filter((m) => !!m.open === open))
-      group.append(new Option(m.name + (m.id === o.default_model ? " (suggested)" : "") + " · " + orPrice(m), m.id));
+      group.append(new Option(m.name + (m.id === o.default_model ? " (suggested)" : ""), m.id));
     if (group.children.length) sel.append(group);
   }
   if (o.model && !orModels.some((m) => m.id === o.model)) sel.prepend(new Option(o.model_name || o.model, o.model));
