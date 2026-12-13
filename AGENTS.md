@@ -70,6 +70,13 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   (OpenRouter's usage order, and `is_open_weight` / `hugging_face_id` for the Open group;
   without it the list is newest first). No prices are shown (the owner's choice), so the
   per-model `/endpoints` reads are skipped. No website scraping.
+- **Open weights on Hugging Face** (`openrouter._open_on_hf`): OpenRouter often leaves its
+  marker blank, so each unmarked model is searched on Hugging Face's public API and counts
+  as open only when the maker's own account (`HF_ORGS` maps makers whose account name
+  differs) has a repository with exactly the model's name (`hf_match`; case, dots and
+  dashes aside). Close names (Krea-2-Turbo for krea-2-medium-turbo) stay Closed on purpose.
+  Answers are kept a day, at most `HF_MAX` lookups per list read, and the list waits at most
+  `HF_WAIT` seconds; when Hugging Face fails, OpenRouter's marker stands.
 
 - **Qwen Image Edit stays faithful near 1 megapixel.** Asking for much more makes it
   re-compose the photo, so restores run at about 1 MP in the target's shape and are then
