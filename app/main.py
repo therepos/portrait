@@ -117,6 +117,33 @@ async def login(request: Request, username: str = Form(""), password: str = Form
     return response
 
 
+@app.post("/api/password")
+async def change_password(request: Request):
+    """Change the sign-in password. Other browsers are signed out; this one gets a new session."""
+    if not auth.enabled():
+        raise HTTPException(400, "Sign-in is off on this server, so there is no password to change.")
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    body = body if isinstance(body, dict) else {}
+    current, new = body.get("current"), body.get("new")
+    if not isinstance(current, str) or not isinstance(new, str):
+        raise HTTPException(400, "Enter your current password and a new one.")
+    try:
+        ok = await auth.change_password(_address(request), current, new)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if ok is None:
+        raise HTTPException(429, "Too many wrong tries. Wait 15 minutes and try again.")
+    if not ok:
+        raise HTTPException(403, "Your current password isn't right.")
+    value, max_age = auth.make_session(request.state.user)
+    response = JSONResponse({"ok": True})
+    response.set_cookie(auth.COOKIE, value, max_age=max_age, httponly=True, samesite="lax", secure=_https(request))
+    return response
+
+
 @app.post("/api/logout")
 def logout():
     response = JSONResponse({"ok": True})

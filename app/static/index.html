@@ -101,6 +101,10 @@
   .choice.dim > input, .choice.dim > span > span { opacity: .45; }
   .choice button { margin-top: 6px; }
   dialog h2 { margin: 0; }
+  #settingsDialog { max-height: calc(100vh - 32px); }
+  #settingsDialog h2 { font-size: 18px; }
+  .section { display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .section h3 { font-size: 15px; margin: 0; }
   .stickers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px;
           display: grid; gap: 6px; align-content: start; min-width: 0; }
@@ -175,7 +179,7 @@
             <span class="times">×</span>
             <label class="grow">Height <input id="customH" type="number" min="200" max="4000" step="1" inputmode="numeric"></label>
           </div>
-          <label>Name (to save it) <input id="customName" type="text" placeholder="My layout" autocomplete="off"></label>
+          <label>Name (to save it) <input id="customName" type="text" placeholder="Layout name" autocomplete="off"></label>
           <div class="row">
             <button id="customSave" class="small">Save layout</button>
             <button id="customDelete" class="small" hidden>Delete this layout</button>
@@ -187,7 +191,7 @@
             <input id="date" type="text" placeholder="13 Nov" autocomplete="off">
           </label>
           <label>Name
-            <input id="name" type="text" placeholder="Felicia 費子玹" autocomplete="off">
+            <input id="name" type="text" placeholder="Name" autocomplete="off">
           </label>
           <label>Font
             <select id="font"></select>
@@ -327,8 +331,22 @@
 </dialog>
 
 <dialog id="settingsDialog">
-  <form method="dialog" style="display:grid;gap:14px">
-    <h2>OpenRouter</h2>
+  <form method="dialog" style="display:grid;gap:16px">
+    <h2>Settings</h2>
+    <section id="accountSection" class="section" hidden>
+    <h3>Account</h3>
+    <p id="accountState" class="muted" style="margin:0"></p>
+    <label>Current password
+      <input id="pwCurrent" type="password" autocomplete="current-password"></label>
+    <label>New password
+      <input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+    <label>New password again
+      <input id="pwAgain" type="password" autocomplete="new-password"></label>
+    <div class="row"><button type="button" id="pwSave" class="small primary">Change password</button></div>
+    <p id="pwStatus" class="status" role="status"></p>
+    </section>
+    <section class="section">
+    <h3>OpenRouter</h3>
     <p class="muted" style="margin:0">Restore photos and make stickers with a paid online model, using your own
       OpenRouter account. Each picture you send this way goes to OpenRouter and the company that runs the model,
       and OpenRouter charges your account for it.</p>
@@ -348,6 +366,7 @@
       <button type="button" id="orOtherSave" class="small">Use it</button>
     </div>
     <p id="orStatus" class="status" role="status"></p>
+    </section>
     <div class="row"><button value="close">Done</button></div>
   </form>
 </dialog>
@@ -1173,8 +1192,34 @@ function fillOpenRouter() {
   sel.value = o.model;
   $("orOther").hidden = true;
 }
+// ---- settings: the sign-in password ----
+const pwStatus = (m, e) => setStatus($("pwStatus"), m, e);
+function fillAccount() {
+  $("accountSection").hidden = !config.auth;
+  $("accountState").textContent = "Signed in as " + (config.user || "") + ". Changing the password signs out every other browser.";
+  for (const id of ["pwCurrent", "pwNew", "pwAgain"]) $(id).value = "";
+}
+$("pwSave").addEventListener("click", async () => {
+  const current = $("pwCurrent").value, next = $("pwNew").value;
+  if (!current || !next) return pwStatus("Enter your current password and a new one.", true);
+  if (next.length < 8) return pwStatus("Use at least 8 characters for the new password.", true);
+  if (next !== $("pwAgain").value) return pwStatus("The two new passwords don't match.", true);
+  $("pwSave").disabled = true;
+  pwStatus("Changing the password…");
+  try {
+    const res = await fetch("api/password", { method: "POST", headers: { "Content-Type": "application/json" },
+                                             body: JSON.stringify({ current, new: next }) });
+    if (!res.ok) return pwStatus(await errorText(res), true);
+    fillAccount();
+    pwStatus("Password changed. Use the new one next time you sign in.");
+  } catch { pwStatus("Couldn't reach the server. Try again.", true); }
+  finally { $("pwSave").disabled = false; }
+});
+$("pwAgain").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("pwSave").click(); } });
+
 async function openSettings() {
   orStatus(""); $("orKey").value = "";
+  pwStatus(""); fillAccount();
   fillOpenRouter();
   if (!$("settingsDialog").open) $("settingsDialog").showModal();
   try {

@@ -114,3 +114,59 @@ def test_failed_restore_can_be_tried_again(client, monkeypatch):
     assert r.status_code == 200 and r.json()["state"] == "queued" and "error" not in r.json()
     assert store.load(failed["id"])["state"] == "queued"
     assert c.post(f"/api/restores/{failed['id']}/again").status_code == 400  # already waiting
+
+
+def _signed_in(password="s3cret"):
+    c = TestClient(main.app)
+    assert c.post("/api/login", data={"username": "ryan", "password": password}).status_code == 200
+    return c
+
+
+def test_change_password_from_settings(client, tmp_path):
+    me = client()
+    me.post("/api/login", data={"username": "ryan", "password": "s3cret"})
+    other = _signed_in()
+    r = me.post("/api/password", json={"current": "s3cret", "new": "new-pass-1"})
+    assert r.status_code == 200
+    assert me.get("/api/items").status_code == 200  # this browser stays signed in
+    assert other.get("/api/items").status_code == 401  # every other browser is signed out
+    assert TestClient(main.app).post("/api/login", data={"username": "ryan", "password": "s3cret"}).status_code == 401
+    _signed_in("new-pass-1")
+    saved = (tmp_path / "password")
+    assert saved.stat().st_mode & 0o777 == 0o600
+    assert "new-pass-1" not in saved.read_text()  # only a salted hash is kept
+
+
+def test_deleting_the_saved_password_brings_back_the_env_one(client, tmp_path):
+    me = client()
+    me.post("/api/login", data={"username": "ryan", "password": "s3cret"})
+    me.post("/api/password", json={"current": "s3cret", "new": "new-pass-1"})
+    (tmp_path / "password").unlink()
+    _signed_in("s3cret")
+
+
+@pytest.mark.parametrize("body, status", [
+    ({"current": "wrong", "new": "new-pass-1"}, 403),
+    ({"current": "s3cret", "new": "short"}, 400),
+    ({"current": "s3cret"}, 400),
+])
+def test_password_change_refused(client, tmp_path, body, status):
+    me = client()
+    me.post("/api/login", data={"username": "ryan", "password": "s3cret"})
+    assert me.post("/api/password", json=body).status_code == status
+    assert not (tmp_path / "password").exists()
+    _signed_in("s3cret")
+
+
+def test_password_change_needs_sign_in_and_counts_wrong_tries(client):
+    me = client()
+    assert me.post("/api/password", json={"current": "s3cret", "new": "new-pass-1"}).status_code == 401
+    me.post("/api/login", data={"username": "ryan", "password": "s3cret"})
+    for _ in range(auth.MAX_FAILURES):
+        me.post("/api/password", json={"current": "nope", "new": "new-pass-1"})
+    assert me.post("/api/password", json={"current": "s3cret", "new": "new-pass-1"}).status_code == 429
+
+
+def test_no_password_to_change_without_sign_in(client):
+    c = client(username="", password="")
+    assert c.post("/api/password", json={"current": "x", "new": "new-pass-1"}).status_code == 400
