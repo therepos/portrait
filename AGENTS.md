@@ -44,7 +44,7 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 | `app/fonts.py` | Built-in and uploaded fonts, same-capital-height sizing, Chinese fallback |
 | `app/jobs.py` | Queues: AI on the GPU (restores, cartoon stickers), OpenRouter, and CPU (cut-outs); progress, time left, GPU pause per batch |
 | `app/sticker.py` | Cut-out mask (ISNet anime), anime upscaler, white-background cut-out, 512×512 WebP |
-| `app/openrouter.py` | OpenRouter image API client: model list, edits, plain error messages |
+| `app/openrouter.py` | OpenRouter image API client: model list (popularity, open weights, prices), edits, plain error messages |
 | `app/keys.py` | Each account's own API keys, encrypted on disk (Fernet) |
 | `app/comfy.py` | ComfyUI client: picks the workflow, edits it (input, size, seed, quality), live step progress |
 | `app/gpu.py` / `app/broker.py` | App side / helper container that pauses systemd units over D-Bus |
@@ -65,6 +65,12 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   centre-cropped to the asked shape (`openrouter.fit`). Restores use
   `openrouter.RESTORE_PROMPT`, not the workflow's prompt. Tests use a stand-in transport
   (`openrouter.TRANSPORT`), never the real service.
+- **The model list** (`openrouter.models`, read at most once an hour) joins three API reads:
+  `GET /images/models` (which models take an input picture), `GET /models?output_modalities=image&sort=most-popular`
+  (OpenRouter's usage order, and `is_open_weight` / `hugging_face_id` for the Open group;
+  without it the list is newest first) and `GET /images/models/<id>/endpoints` per model
+  (`openrouter.price`: the cheapest provider's per-picture output price plus one input
+  picture; models priced per token have no per-picture price). No website scraping.
 
 - **Qwen Image Edit stays faithful near 1 megapixel.** Asking for much more makes it
   re-compose the photo, so restores run at about 1 MP in the target's shape and are then

@@ -26,7 +26,34 @@ MODELS = {"data": [
                               "quality": {"type": "enum", "values": ["auto", "low", "high"]},
                               "input_references": {"type": "range", "min": 0, "max": 16}}},
     {"id": "recraft/recraft-v2", "name": "Recraft: V2", "created": 1, "supported_parameters": {}},
+    {"id": "black-forest-labs/flux.2-klein-4b", "name": "Black Forest Labs: FLUX.2 Klein 4B", "created": 1,
+     "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 4}}},
+    {"id": "bytedance-seed/seedream-5-5", "name": "ByteDance Seed: Seedream 5.5", "created": 4,
+     "supported_parameters": {"input_references": {"type": "range", "min": 0, "max": 10}}},
 ]}
+
+# OpenRouter's general model list, sorted by use (sort=most-popular)
+POPULAR = {"data": [
+    {"id": "bytedance-seed/seedream-5-5", "hugging_face_id": None, "is_open_weight": False},
+    {"id": "openai/gpt-image-2", "hugging_face_id": "", "is_open_weight": False},
+    {"id": "black-forest-labs/flux.2-klein-4b", "hugging_face_id": "black-forest-labs/FLUX.2-klein-4B",
+     "is_open_weight": True},
+    {"id": "google/gemini-3-pro-image", "hugging_face_id": None, "is_open_weight": False},
+]}
+
+# per-provider prices, as /images/models/<id>/endpoints gives them
+PER_TOKEN = [{"billable": "input_image", "unit": "token", "cost_usd": 0.000002},
+             {"billable": "output_image", "unit": "token", "cost_usd": 0.00012}]
+ENDPOINTS = {
+    "bytedance-seed/seedream-5-5": [[{"billable": "output_image", "unit": "image", "cost_usd": 0.02},
+                                     {"billable": "output_image", "unit": "image", "cost_usd": 0.035,
+                                      "variant": "high_resolution"},
+                                     {"billable": "input_image", "unit": "image", "cost_usd": 0.008}]],
+    "black-forest-labs/flux.2-klein-4b": [[{"billable": "output_image", "unit": "image", "cost_usd": 0.03}],
+                                          [{"billable": "output_image", "unit": "image", "cost_usd": 0.014}]],
+    "google/gemini-3-pro-image": [PER_TOKEN, PER_TOKEN],
+    "openai/gpt-image-2": [PER_TOKEN],
+}
 
 
 def picture_b64(size=(600, 800), colour=(250, 250, 250)):
@@ -40,11 +67,27 @@ class FakeOpenRouter:
 
     def __init__(self):
         self.sent = []
+        self.listed = []  # catalog paths read
+        self.popular = lambda req: httpx.Response(200, json=POPULAR)
         self.answer = lambda req: httpx.Response(200, json={"data": [{"b64_json": picture_b64()}]})
 
     def __call__(self, req):
-        if req.url.path.endswith("/images/models"):
+        path = req.url.path
+        if path.endswith("/images/models"):
+            self.listed.append(path)
             return httpx.Response(200, json=MODELS)
+        if path.endswith("/api/v1/models"):
+            self.listed.append(path)
+            assert req.url.params["output_modalities"] == "image"
+            assert req.url.params["sort"] == "most-popular"
+            return self.popular(req)
+        if path.endswith("/endpoints"):
+            self.listed.append(path)
+            model = path.split("/images/models/", 1)[1].rsplit("/endpoints", 1)[0]
+            if model not in ENDPOINTS:
+                return httpx.Response(404, json={"error": {"message": "Not found"}})
+            return httpx.Response(200, json={"id": model, "endpoints": [
+                {"provider_name": f"p{i}", "pricing": pricing} for i, pricing in enumerate(ENDPOINTS[model])]})
         if req.url.path.endswith("/key"):
             ok = req.headers.get("authorization") == f"Bearer {KEY}"
             return httpx.Response(200 if ok else 401, json={"data": {}} if ok else {"error": {"message": "No auth"}})
@@ -165,7 +208,7 @@ def test_openrouter_needs_a_key(client, monkeypatch):
 
 def test_model_list_offers_only_models_that_edit(client):
     data = client.get("/api/openrouter").json()
-    assert [m["id"] for m in data["models"]] == ["openai/gpt-image-2", "google/gemini-3-pro-image"]
+    assert "recraft/recraft-v2" not in [m["id"] for m in data["models"]]
     assert data["model"] == openrouter.DEFAULT_MODEL
 
 
@@ -271,3 +314,57 @@ def test_aspect_ratio_closest_to_the_photo():
 def test_fit_keeps_the_shape():
     out = openrouter.fit(Image.new("RGB", (1000, 1000)), (300, 400))
     assert out.size == (300, 400)
+
+
+def test_model_list_is_most_used_first_with_open_weights_and_prices(client):
+    models = client.get("/api/openrouter").json()["models"]
+    assert [m["id"] for m in models] == ["bytedance-seed/seedream-5-5", "openai/gpt-image-2",
+                                         "black-forest-labs/flux.2-klein-4b", "google/gemini-3-pro-image"]
+    by_id = {m["id"]: m for m in models}
+    assert [m["id"] for m in models if m["open"]] == ["black-forest-labs/flux.2-klein-4b"]
+    # one picture out and one in; the high-resolution variant can cost more
+    assert by_id["bytedance-seed/seedream-5-5"] == {
+        "id": "bytedance-seed/seedream-5-5", "name": "Seedream 5.5", "open": False,
+        "price": 0.028, "price_from": True}
+    # the cheapest provider
+    assert (by_id["black-forest-labs/flux.2-klein-4b"]["price"],
+            by_id["black-forest-labs/flux.2-klein-4b"]["price_from"]) == (0.014, False)
+    # charged by size (per token): no price per picture
+    assert by_id["google/gemini-3-pro-image"]["price"] is None
+
+
+def test_model_list_is_read_once_an_hour(client, fake):
+    client.get("/api/openrouter")
+    reads = len(fake.listed)
+    assert reads == 2 + 4  # catalog, popularity, one price read per model
+    client.get("/api/openrouter")
+    assert len(fake.listed) == reads
+
+
+def test_without_popularity_the_list_is_newest_first(client, fake):
+    fake.popular = lambda req: httpx.Response(500, json={"error": {"message": "down"}})
+    models = client.get("/api/openrouter").json()["models"]
+    assert [m["id"] for m in models] == ["bytedance-seed/seedream-5-5", "openai/gpt-image-2",
+                                         "google/gemini-3-pro-image", "black-forest-labs/flux.2-klein-4b"]
+    assert not any(m["open"] for m in models)
+
+
+def test_a_model_without_prices_still_shows(client, monkeypatch):
+    monkeypatch.delitem(ENDPOINTS, "openai/gpt-image-2")
+    models = {m["id"]: m for m in client.get("/api/openrouter").json()["models"]}
+    assert models["openai/gpt-image-2"]["price"] is None
+    assert models["bytedance-seed/seedream-5-5"]["price"] == 0.028
+
+
+@pytest.mark.parametrize("endpoints, expected", [
+    ([], (None, True)),
+    ([{"pricing": [{"billable": "output_image", "unit": "image", "cost_usd": 0.04}]}], (0.04, False)),
+    ([{"pricing": [{"billable": "output_image", "unit": "image", "cost_usd": 0.04},
+                   {"billable": "input_image", "unit": "token", "cost_usd": 0.000001}]}], (0.04, True)),
+    ([{"pricing": [{"billable": "output_image", "unit": "image", "cost_usd": "x"}]}], (None, True)),
+    ([{"pricing": PER_TOKEN}, {"pricing": [{"billable": "output_image", "unit": "image", "cost_usd": 0.05}]}],
+     (0.05, False)),
+])
+def test_price_per_picture(endpoints, expected):
+    got = openrouter.price({"endpoints": endpoints})
+    assert (got["price"], got["price_from"]) == expected

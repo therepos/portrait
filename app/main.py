@@ -683,9 +683,11 @@ def _cloud_public(request):
 
 @app.get("/api/openrouter")
 async def openrouter_info(request: Request):
-    """The key's state, the chosen model and the models that can edit a picture."""
+    """The key's state, the chosen model and the models that can edit a picture (most used
+    first, with open weights and price per picture)."""
     listed = await openrouter.models(_cloud_key(request))
-    return {**_cloud_public(request), "models": [{"id": m["id"], "name": m["name"]} for m in listed]}
+    return {**_cloud_public(request), "models": [{k: m[k] for k in ("id", "name", "open", "price", "price_from")}
+                                                for m in listed]}
 
 
 @app.put("/api/openrouter/key")
