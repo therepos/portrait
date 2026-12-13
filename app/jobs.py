@@ -2,8 +2,9 @@
 plain sticker cut-outs run in a second, quick queue on the CPU. Progress and
 results are kept on disk.
 
-A paused GPU service stays paused across back-to-back AI jobs and is handed
-back when the queue runs empty.
+Uploaded restores wait (state "waiting") until the person starts them; only
+"queued" items run. A paused GPU service stays paused across back-to-back AI jobs
+and is handed back when the queue runs empty.
 """
 import asyncio
 import json
@@ -21,7 +22,9 @@ _wake = asyncio.Event()       # AI queue
 _cpu_wake = asyncio.Event()   # cut-out queue
 _running: dict = {}      # item id -> asyncio task of the restore in progress
 _lease = None            # GPU pause held while the queue is busy
-_stats = {"load": 60.0, "step": 7.0, "finish": 15.0, "pause": 20.0}  # seconds, refined as restores run
+# seconds, refined as restores run; "step.fast" and the like are kept per quality, as
+# the fast mode loads another model part and runs each step quicker
+_stats = {"load": 60.0, "step": 7.0, "finish": 15.0, "pause": 20.0}
 
 
 def _load_stats():
@@ -31,8 +34,14 @@ def _load_stats():
         pass
 
 
-def _learn(key, seconds):
-    _stats[key] = round(0.6 * _stats[key] + 0.4 * seconds, 2)
+def _stat(key, quality=None):
+    return _stats.get(f"{key}.{quality}", _stats[key]) if quality else _stats[key]
+
+
+def _learn(key, seconds, quality=None):
+    if quality:
+        key = f"{key}.{quality}"
+    _stats[key] = round(0.6 * _stats.get(key, _stats[key.split(".")[0]]) + 0.4 * seconds, 2)
     try:
         STATS.parent.mkdir(parents=True, exist_ok=True)
         STATS.write_text(json.dumps(_stats))
@@ -40,22 +49,29 @@ def _learn(key, seconds):
         pass
 
 
+def typical(quality=None, steps=None):
+    """Rough seconds for one AI job from start to finish."""
+    steps = steps or comfy.steps_for(quality) or 40
+    return _stat("load", quality) + steps * _stat("step", quality) + _stat("finish", quality)
+
+
 def estimate(item):
     """Rough seconds left for one item."""
     p = item.get("progress") or {}
-    steps = p.get("steps") or 40
+    q = item.get("quality")
+    steps = p.get("steps") or item.get("steps") or comfy.steps_for(q) or 40
     phase = item["state"] if item["state"] in ("queued", "pausing") else p.get("phase", "queued")
     since = time.time() - p.get("phase_started", time.time())
     if phase == "cutting":
         return 5
     if phase == "steps":
-        rate = p.get("step_rate") or _stats["step"]
-        return (steps - p.get("step", 0)) * rate + _stats["finish"]
+        rate = p.get("step_rate") or _stat("step", q)
+        return (steps - p.get("step", 0)) * rate + _stat("finish", q)
     if phase == "finishing":
-        return max(3, _stats["finish"] - since)
+        return max(3, _stat("finish", q) - since)
     if phase == "loading":
-        return max(5, _stats["load"] - since) + steps * _stats["step"] + _stats["finish"]
-    left = _stats["load"] + steps * _stats["step"] + _stats["finish"]
+        return max(5, _stat("load", q) - since) + steps * _stat("step", q) + _stat("finish", q)
+    left = typical(q, steps)
     if phase == "pausing":
         left += max(3, _stats["pause"] - since)
     return left
@@ -72,7 +88,7 @@ def with_eta(items):
     for gpu_queue, cost in ((True, estimate), (False, lambda i: 10.0)):
         ahead = 0.0
         for i in store.all_items():
-            if i["state"] not in store.FINAL and on_gpu(i) == gpu_queue:
+            if i["state"] not in store.FINAL and i["state"] != store.WAITING and on_gpu(i) == gpu_queue:
                 own = cost(i)
                 out[i["id"]] = round(ahead + own)
                 ahead += own
@@ -83,6 +99,9 @@ def with_eta(items):
 
 
 def submit(item):
+    if on_gpu(item):
+        item["quality"] = comfy.pick_quality(item.get("quality"))
+        item["steps"] = comfy.steps_for(item["quality"])
     item["state"] = "queued"
     store.save(item)
     (_wake if on_gpu(item) else _cpu_wake).set()
@@ -101,7 +120,7 @@ async def cancel(item_id):
             item = store.load(item_id)
         except KeyError:
             return
-        if item["state"] not in store.FINAL:
+        if item["state"] not in store.FINAL and item["state"] != store.WAITING:
             item["state"] = "cancelled"
             store.save(item)
 
@@ -167,13 +186,14 @@ async def _comfy(item, picture, size, prompts=None):
             marks["last_step"] = (p["step"], now)
         _set(item, progress=prog)
 
-    result = await comfy.restore(picture, size, on_progress, prompts)
+    q = item.get("quality")
+    result = await comfy.restore(picture, size, on_progress, prompts, q)
     if marks["loading"] and marks["steps"]:
-        _learn("load", marks["steps"] - marks["loading"])
+        _learn("load", marks["steps"] - marks["loading"], q)
     if item["progress"].get("step_rate"):
-        _learn("step", item["progress"]["step_rate"])
+        _learn("step", item["progress"]["step_rate"], q)
     if marks["finishing"]:
-        _learn("finish", time.time() - marks["finishing"])
+        _learn("finish", time.time() - marks["finishing"], q)
     return result
 
 
@@ -282,8 +302,8 @@ async def _queue(gpu_queue, wake):
 
 async def worker():
     _load_stats()
-    for item in store.all_items():  # restart: run anything that was waiting or interrupted
-        if item["state"] not in store.FINAL:
+    for item in store.all_items():  # restart: run anything that was queued or interrupted
+        if item["state"] not in store.FINAL and item["state"] != store.WAITING:
             submit(item)
     await asyncio.gather(_queue(True, _wake), _queue(False, _cpu_wake))
 

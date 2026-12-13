@@ -49,10 +49,13 @@ docker compose pull && docker compose up -d
 
 ## Using it
 
-**Restore tab:** drop or pick photos. Each is restored by AI in the background (a few
-minutes each, one at a time) with a progress bar and time left. Leave the page and come
-back; the queue keeps running. Finished photos can be downloaded or opened with
-**Frame Photo**.
+**Restore tab:** drop or pick photos. They wait in the list until you press **Restore**
+on one or **Restore all**, so a wrong photo can be taken off with **Remove** first. If the
+workflow has a fast mode (see below), pick **Fast** or **Best quality** before starting;
+the choice is remembered. Each photo is then restored by AI in the background, one at a
+time, with a progress bar and time left. Leave the page and come back; the queue keeps
+running. Finished photos can be downloaded or opened with **Frame Photo**, and a Fast one
+can be done again with **Redo in Best quality** (the first result stays).
 
 **Frame tab:**
 
@@ -91,8 +94,10 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      few minutes. The polish instructions can be edited in the page. A plain cut-out can
      be polished later with **Polish with AI**. A plain-colour background is cleared even
      where the cut-out model keeps a patch of it (say, between a tail and a body).
-2. **White outline** adds the usual sticker border (it can be switched per sticker later).
-3. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same
+2. **Quality** (only for AI stickers, when the workflow has a fast mode) works as on the
+   Restore tab.
+3. **White outline** adds the usual sticker border (it can be switched per sticker later).
+4. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same
    style or polish), or deleted. **Download all (.zip)** and **Save all to folder** (into
    `stickers/` in `SAVE_DIR`, skipping ones already there) keep a backup.
 
@@ -162,10 +167,17 @@ card); custom sizes are interpolated from their shape.
 2. Mount the file at `/config/comfyui-workflow.json` and set `COMFYUI_URL`.
    If ComfyUI runs in Docker on the same host, put both containers on one network.
 
-The app changes only three things in the workflow: the image fed to its single
+The app changes only these things in the workflow: the image fed to its single
 **Load Image** node, the resize step in front of the model (an automatic resize such as
-`FluxKontextImageScale` is replaced by an exact resize), and the sampler seed. The
-prompt and models come from your file. AI stickers use the same workflow with the
+`FluxKontextImageScale` is replaced by an exact resize), the sampler seed, and the fast
+mode switch if there is one. The prompt and models come from your file.
+
+**Fast or Best quality:** if the sampler's steps come from a **Switch** node driven by an
+on/off (Boolean) node, as in ComfyUI's Qwen Image Edit template with its *Enable 4steps
+LoRA?* switch, the page offers **Fast** (the side with fewer steps) and **Best quality**
+(the other side) and sets that on/off node for each job. The way it is set in your file
+is the starting choice. Without such a switch the choice is not shown and the workflow
+runs as it is. AI stickers use the same workflow with the
 sticker style put in place of its prompts: the text node feeding the sampler's
 *positive* input gets the style's description, the one feeding *negative* gets its
 "avoid" text. It sends the framed crop at the photo's own
