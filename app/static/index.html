@@ -605,8 +605,8 @@ function renderList(boxId, emptyId, list) {
       };
       if (it.state === "done") {
         add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
-        if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
-        if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
+        if (it.kind === "restore") add("Frame", () => framePhoto(it.id));
+        if (it.kind === "restore" && config.can_cutout) add("Sticker", () => stickerFromRestore(it));
         // the model picked at the top of the tab, as for Restore; the first result stays
         if (it.kind === "restore" && config.can_restore) add("Redo", () => startRestores([it.id]));
       }

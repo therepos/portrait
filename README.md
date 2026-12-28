@@ -55,12 +55,12 @@ on one or **Restore all**, so a wrong photo can be taken off with **Remove** fir
 workflow has a fast mode (see below), pick **Fast** or **Best quality** before starting;
 the choice is remembered. Each photo is then restored by AI in the background, one at a
 time, with a progress bar and time left. Leave the page and come back; the queue keeps
-running. Finished photos can be downloaded or opened with **Frame Photo**. To try
+running. Finished photos can be downloaded or opened with **Frame**. To try
 another model, pick it at the top and press **Redo** (the first result stays).
 
 **Frame tab:**
 
-1. Pick a photo (or use **Frame Photo** on a restored one).
+1. Pick a photo (or use **Frame** on a restored one).
 2. Choose a layout. **Custom size…** takes any width and height and can be saved by name.
 3. Drag the photo in the preview to move it; scroll or pinch (or the slider) to zoom.
    **Reset framing** goes back to the automatic framing.
@@ -104,11 +104,11 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
 
 To add one in WhatsApp: open the sticker tray in a chat, tap **Create** and pick the
 downloaded file. Stickers are 512×512, under 100 KB, with a 16 px margin, as WhatsApp
-asks. A restored photo can be sent here with **Make Sticker**.
+asks. A restored photo can be sent here with **Sticker**.
 
 Stickers are kept until you delete them; `RETENTION_DAYS` does not apply to them.
 
-**History:** each tab lists its own: restored photos (Download, Frame Photo, Delete)
+**History:** each tab lists its own: restored photos (Download, Frame, Sticker, Redo, Delete)
 and framed photos (Download, Delete). Each browser only sees its own (a random id in a cookie). Items are deleted after
 `RETENTION_DAYS` (default 7). Mount `/data` to keep them across container updates.
 
