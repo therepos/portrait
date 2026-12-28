@@ -210,6 +210,11 @@ def test_model_list_offers_only_models_that_edit(client):
     assert data["model"] == openrouter.DEFAULT_MODEL
 
 
+def test_suggested_model_has_its_name_before_the_list_is_read(client, monkeypatch):
+    monkeypatch.setitem(openrouter._models, "list", None)
+    assert client.get("/api/config").json()["openrouter"]["model_name"] == "Nano Banana Pro (Gemini 3 Pro Image)"
+
+
 def test_model_choice_is_checked_and_remembered(client):
     assert client.put("/api/openrouter/model", json={"model": "bad model; rm"}).status_code == 400
     r = client.put("/api/openrouter/model", json={"model": "openai/gpt-image-2"}).json()

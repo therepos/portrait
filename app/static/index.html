@@ -21,16 +21,27 @@
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
+          grid-template-columns: minmax(0, 1fr); }  /* nothing wide can push the page past the screen */
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); align-items: center; }
   .tabs [role=tab] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
                      font-weight: 600; padding: 10px 14px; color: var(--muted); }
   .tabs [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--text); }
-  .tabpanel { display: grid; gap: 16px; }
-  .editor { display: grid; gap: 16px; }
-  @media (min-width: 760px) { .editor { grid-template-columns: 340px 1fr; } }
+  .tabs button { white-space: nowrap; }
+  @media (max-width: 519px) {  /* phones: Sign out is in Settings, so the tabs fit */
+    .tabs { gap: 2px; }
+    .tabs [role=tab] { padding: 10px 8px; }
+    #signOut { display: none; }
+  }
+  @media (max-width: 349px) { .tabs { font-size: 14px; } .tabs button { font-size: inherit; } .tabs [role=tab] { padding: 10px 6px; } }
+  @media (min-width: 520px) { #signOutPhone { display: none; } }
+  .tabpanel { grid-template-columns: minmax(0, 1fr); display: grid; gap: 16px; }
+  .editor { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 760px) { .editor { grid-template-columns: 340px minmax(0, 1fr); } }
   h1 { font-size: 20px; margin: 0 0 4px; }
   h2 { font-size: 16px; margin: 0; }
+  .panel, .sub, label { grid-template-columns: minmax(0, 1fr); }
+  input[type=file] { max-width: 100%; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
            display: grid; gap: 14px; }
   label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
@@ -365,7 +376,8 @@
       <input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
     <label>New password again
       <input id="pwAgain" type="password" autocomplete="new-password"></label>
-    <div class="row"><button type="button" id="pwSave" class="small primary">Change password</button></div>
+    <div class="row"><button type="button" id="pwSave" class="small primary">Change password</button>
+      <button type="button" id="signOutPhone" class="small">Sign out</button></div>
     <p id="pwStatus" class="status" role="status"></p>
     </section>
     <section class="section">
@@ -1322,10 +1334,10 @@ $("orOtherSave").addEventListener("click", () => {
   const m = $("orModelOther").value.trim();
   if (m) orSetModel(m);
 });
-$("signOut").addEventListener("click", async () => {
+["signOut", "signOutPhone"].forEach((id) => $(id).addEventListener("click", async () => {
   await fetch("api/logout", { method: "POST" });
   location.href = "login";
-});
+}));
 const settingsLoaded = Promise.all([fetch("api/settings").then((r) => r.json()), fetch("api/layouts").then((r) => r.json())])
   .then(([saved, l]) => {
     settings = saved; builtinLayouts = l.layouts;
