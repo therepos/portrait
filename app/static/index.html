@@ -91,15 +91,6 @@
   .check { display: flex; gap: 8px; align-items: center; color: var(--text); margin-bottom: 16px; }
   textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
              border-radius: 8px; padding: 10px 12px; width: 100%; resize: vertical; }
-  .choices { display: grid; gap: 8px; border: 0; margin: 0; padding: 0; }
-  .choices legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 6px; }
-  .choice { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 15px;
-            border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
-  .choice input { margin: 3px 0 0; }
-  .choice small { display: block; color: var(--muted); font-size: 13px; }
-  .choice.off { opacity: .45; pointer-events: none; }
-  .choice.dim > input, .choice.dim > span > span { opacity: .45; }
-  .choice button { margin-top: 6px; }
   dialog h2 { margin: 0; }
   #settingsDialog { max-height: calc(100vh - 32px); }
   #settingsDialog h2 { font-size: 18px; }
@@ -116,8 +107,7 @@
   .tile .actions { gap: 6px; }
   .tile .actions button { padding: 5px 8px; font-size: 13px; }
   .tile .actions button[aria-pressed=true] { border-color: var(--text); }
-  /* stickers: only the picked choice shows its note, so the form stays short */
-  #stickerForm .choice:not(.dim):not(:has(input:checked)) small { display: none; }
+  .withbutton { flex-wrap: nowrap; align-items: end; }
   .look { position: relative; }
   .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
   .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
@@ -155,9 +145,10 @@
       <label id="drop" class="drop">Tap to choose photos, or drop them here
         <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
       </label>
-      <fieldset id="restoreQuality" class="choices" hidden>
-        <legend>Model</legend>
-      </fieldset>
+      <label id="restoreQualityBox" hidden>Model
+        <select id="restoreQuality"></select>
+        <span id="restoreQualityNote" class="muted" hidden></span>
+      </label>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
     <section class="history" aria-label="Restored photos">
@@ -261,15 +252,16 @@
         </label>
         <div id="stickerFrom" class="from" hidden><span class="grow" id="stickerFromName"></span>
           <button id="stickerFromClear" class="small">Choose another</button></div>
-        <fieldset class="choices">
-          <legend>What is in the picture?</legend>
-          <label class="choice" id="choiceCartoon"><input type="radio" name="mode" value="cartoon" checked>
-            <span>A photo of a person<small>AI draws them as a cartoon. Takes a few minutes; you can leave the page.</small></span></label>
-          <label class="choice" id="choiceCutout"><input type="radio" name="mode" value="cutout">
-            <span>A cartoon or drawing<small>Cut out as it is. AI can polish it first.</small></span></label>
-        </fieldset>
+        <label>Picture type
+          <select id="stickerMode">
+            <option value="cartoon">Photo of a person</option>
+            <option value="cutout">Cartoon or drawing</option>
+          </select>
+          <span id="stickerNoAi" class="muted" hidden>Photos of a person need AI, which is not set up on this server. With
+            an OpenRouter account, add its API key in <a href="#" data-settings>Settings</a>.</span>
+        </label>
         <div id="cartoonBox" class="sub">
-          <div class="row" style="align-items:end">
+          <div class="row withbutton">
             <label class="grow">Style
               <select id="stickerStyle"></select>
             </label>
@@ -288,18 +280,13 @@
             </div>
             <div class="row"><button id="styleReset" class="small">Bring back the built-in styles</button></div>
           </div>
-          <label>How many
-            <select id="stickerVersions">
-              <option value="1">1 sticker</option>
-              <option value="2">2 versions to choose from</option>
-            </select>
-          </label>
         </div>
         <div id="polishBox" class="sub" hidden>
-          <label class="switch"><input id="stickerPolish" type="checkbox" checked> Polish with AI first</label>
-          <p class="muted">Redraws the picture crisp and clean before cutting it out, keeping it the same.
-            Best for small or blurry pictures. Takes a few minutes; off, it takes seconds.</p>
-          <div class="row"><button id="polishEditBtn" class="small">Edit polish instructions</button></div>
+          <div class="row withbutton" style="align-items:center">
+            <label class="switch grow"><input id="stickerPolish" type="checkbox" checked> Polish with AI first</label>
+            <button id="polishEditBtn">Edit</button>
+          </div>
+          <p class="muted">Sharper, but takes a few minutes.</p>
           <div id="polishEdit" class="sub" hidden>
             <label>What the AI should do
               <textarea id="polishPrompt" rows="6"></textarea></label>
@@ -311,9 +298,10 @@
             </div>
           </div>
         </div>
-        <fieldset id="stickerQuality" class="choices" hidden>
-          <legend>Model</legend>
-        </fieldset>
+        <label id="stickerQualityBox" hidden>Model
+          <select id="stickerQuality"></select>
+          <span id="stickerQualityNote" class="muted" hidden></span>
+        </label>
         <label class="switch"><input id="stickerBorder" type="checkbox" checked> White outline</label>
         <div class="row">
           <button id="stickerMake" class="primary" disabled>Make sticker</button>
@@ -471,52 +459,38 @@ const qualityWord = (q) => (config.quality && config.quality.labels && config.qu
 const choicesShown = {};
 function modelChoices() {
   const out = [], q = config.quality;
-  const tip = { fast: "Can be a little soft.", best: "Sharpest result." };
   if (q && config.can_local) {
-    for (const k of ["fast", "best"]) {
-      const t = minutes(q.seconds[k]);
-      out.push({ value: k, label: qualityWord(k), tip: t.charAt(0).toUpperCase() + t.slice(1) + " each. " + tip[k] });
-    }
-  } else if (config.can_local) out.push({ value: "", label: "This server", tip: "" });
+    for (const k of ["fast", "best"]) out.push({ value: k, label: qualityWord(k) + " · " + minutes(q.seconds[k]) });
+  } else if (config.can_local) out.push({ value: "", label: "This server" });
   const o = config.openrouter;
-  if (o) out.push({ value: "openrouter", label: "OpenRouter · " + (o.model_name || o.model), off: !o.saved,
-    tip: o.saved ? "Online, paid by your OpenRouter account. The picture is sent to OpenRouter."
-                 : "A paid online model. Add your OpenRouter API key to use it." });
+  if (o) out.push(o.saved ? { value: "openrouter", label: "OpenRouter · " + (o.model_name || o.model) } :
+                            { value: "addkey", label: "OpenRouter · add API key…" });
   return out;
 }
 function fillQuality(box, saved) {
-  const list = modelChoices();
-  $(box).querySelectorAll("label").forEach((el) => el.remove());
-  for (const c of list) {
-    const lab = document.createElement("label");
-    lab.className = "choice" + (c.off ? " dim" : "");
-    const r = document.createElement("input");
-    r.type = "radio"; r.name = box; r.value = c.value; r.disabled = !!c.off;
-    const text = document.createElement("span"), name = document.createElement("span"), small = document.createElement("small");
-    name.textContent = c.label; small.textContent = c.tip;
-    text.append(name, small);
-    if (c.off) {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "small"; b.textContent = "Add API key";
-      b.addEventListener("click", (e) => { e.preventDefault(); openSettings(); });
-      text.append(b);
-    }
-    lab.append(r, text);
-    $(box).append(lab);
-  }
-  const usable = list.filter((c) => !c.off).map((c) => c.value);
+  const list = modelChoices(), sel = $(box);
+  sel.innerHTML = "";
+  list.forEach((c) => sel.append(new Option(c.label, c.value)));
+  const usable = list.map((c) => c.value).filter((v) => v !== "addkey");
   const dflt = config.quality ? config.quality.default : "";
-  const pick = usable.includes(saved) ? saved : usable.includes(dflt) ? dflt : usable[0];
-  $(box).querySelectorAll("input").forEach((r) => { r.checked = r.value === pick; });
-  choicesShown[box] = list.length > 1 || (list.length === 1 && list[0].value === "openrouter");
-  if (box === "restoreQuality") $(box).hidden = !choicesShown[box] || !config.can_restore;
+  sel.value = usable.includes(saved) ? saved : usable.includes(dflt) ? dflt : usable[0];
+  sel.dataset.last = sel.value;
+  choicesShown[box] = list.length > 1 || usable[0] === "openrouter";
+  if (box === "restoreQuality") $("restoreQualityBox").hidden = !choicesShown[box] || !config.can_restore;
+  noteQuality(box);
 }
-function chosenQuality(box) {
-  const r = $(box).querySelector("input:checked");
-  return r ? r.value : "";
+function noteQuality(box) {
+  const online = chosenQuality(box) === "openrouter";
+  $(box + "Note").hidden = !online;
+  $(box + "Note").textContent = online ? "Paid by your account. The picture is sent online." : "";
 }
+function chosenQuality(box) { return $(box).value; }
 function rememberQuality(box, key) {
-  $(box).addEventListener("change", () => { settings[key] = chosenQuality(box); saveSettings(); });
+  $(box).addEventListener("change", () => {
+    if ($(box).value === "addkey") { $(box).value = $(box).dataset.last; openSettings(); return; }
+    $(box).dataset.last = $(box).value;
+    settings[key] = chosenQuality(box); saveSettings(); noteQuality(box);
+  });
 }
 rememberQuality("restoreQuality", "restore_quality");
 rememberQuality("stickerQuality", "sticker_quality");
@@ -685,10 +659,10 @@ async function framePhoto(itemId) {
 
 // ---- sticker tab ----
 // from: a finished restore to use instead of an upload; picked: the picture in the preview;
-// shown: ids of the stickers just made, one in the preview at a time; at: which of them
+// shown: ids of the sticker just made and its redos, one in the preview at a time; at: which of them
 const sticker = { from: null, picked: null, pickedUrl: "", shown: [], at: 0 };
 const stStatus = (m, e) => setStatus($("stickerStatus"), m, e);
-function stickerMode() { return document.querySelector('input[name=mode]:checked').value; }
+function stickerMode() { return $("stickerMode").value; }
 function polishing() { return stickerMode() === "cutout" && config.can_cartoon && $("stickerPolish").checked; }
 function showPicked() {
   // the picture about to be used, beside the form
@@ -700,11 +674,11 @@ function showPicked() {
   sticker.pickedUrl = sticker.from ? "api/items/" + sticker.from.id + "/file" : file ? URL.createObjectURL(file) : "";
   showStickerPreview();
 }
-function showMade(ids) { sticker.shown = ids; sticker.at = 0; }
+function showMade(ids) { sticker.shown = ids; sticker.at = ids.length - 1; }  // the newest
 function showStickerPreview() {
   // the picked picture; else the stickers just made or still being made, one at a time
   const all = items.filter((i) => i.kind === "sticker");
-  if (!sticker.shown.length) showMade(all.filter(active).slice(0, 2).reverse().map((i) => i.id));  // after a reload
+  if (!sticker.shown.length) showMade(all.filter(active).slice(0, 1).map((i) => i.id));  // after a reload
   const list = sticker.picked ? [] : sticker.shown.map((id) => all.find((i) => i.id === id)).filter(Boolean);
   sticker.at = Math.max(0, Math.min(sticker.at, list.length - 1));
   const it = list[sticker.at], img = $("stickerImg");
@@ -736,17 +710,15 @@ function showStickerForm() {
   showPicked();
   $("cartoonBox").hidden = stickerMode() !== "cartoon";
   $("polishBox").hidden = !(stickerMode() === "cutout" && config.can_cartoon);
-  $("stickerQuality").hidden = !(choicesShown.stickerQuality && config.can_cartoon &&
-                                 (stickerMode() === "cartoon" || polishing()));
+  $("stickerQualityBox").hidden = !(choicesShown.stickerQuality && config.can_cartoon &&
+                                    (stickerMode() === "cartoon" || polishing()));
   $("stickerPhoto").parentElement.hidden = !!sticker.from;
   $("stickerFrom").hidden = !sticker.from;
   if (sticker.from) $("stickerFromName").textContent = "Restored photo: " + (sticker.from.name || "photo");
   $("stickerMake").disabled = !(sticker.from || $("stickerPhoto").files.length);
-  $("stickerMake").textContent = stickerMode() === "cartoon" && $("stickerVersions").value === "2" ? "Make 2 stickers" : "Make sticker";
 }
-document.querySelectorAll("input[name=mode]").forEach((r) => r.addEventListener("change", showStickerForm));
+$("stickerMode").addEventListener("change", showStickerForm);
 $("stickerPhoto").addEventListener("change", () => { stStatus(""); showStickerForm(); });
-$("stickerVersions").addEventListener("change", showStickerForm);
 $("stickerFromClear").addEventListener("click", () => { sticker.from = null; showStickerForm(); });
 $("stickerBorder").addEventListener("change", () => { settings.sticker_border = $("stickerBorder").checked; saveSettings(); });
 $("stickerPolish").addEventListener("change", () => {
@@ -758,7 +730,7 @@ function fillPolish() {
 }
 $("polishEditBtn").addEventListener("click", () => {
   $("polishEdit").hidden = !$("polishEdit").hidden;
-  $("polishEditBtn").textContent = $("polishEdit").hidden ? "Edit polish instructions" : "Close";
+  $("polishEditBtn").textContent = $("polishEdit").hidden ? "Edit" : "Close";
 });
 $("polishSave").addEventListener("click", async () => {
   if (!$("polishPrompt").value.trim()) return stStatus("Describe what the AI should do first.", true);
@@ -852,7 +824,6 @@ $("stickerMake").addEventListener("click", async () => {
   const mode = stickerMode();
   f.append("mode", mode);
   f.append("style", $("stickerStyle").value || "0");
-  f.append("versions", $("stickerVersions").value);
   f.append("border", $("stickerBorder").checked ? "true" : "false");
   const ai = mode === "cartoon" || polishing();
   f.append("polish", polishing() ? "true" : "false");
@@ -863,7 +834,7 @@ $("stickerMake").addEventListener("click", async () => {
   showStickerForm();
   if (r.cancelled) return stStatus("Cancelled.");
   if (r.error) return stStatus(r.error, true);
-  stStatus(ai ? "Added to the queue. The AI takes a few minutes per sticker." : "Added. It takes a few seconds.");
+  stStatus(ai ? "Added to the queue. The AI takes a few minutes." : "Added. It takes a few seconds.");
   showMade(r.data.items.map((i) => i.id));
   $("stickerPhoto").value = ""; sticker.from = null; showStickerForm();
   refresh();
@@ -921,7 +892,7 @@ function renderStickers(list) {
       const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
       if (r.cancelled) return stStatus("Cancelled.");
       if (r.error) return stStatus(r.error, true);
-      showMade([r.data.id]);
+      showMade([...(sticker.shown.includes(it.id) ? sticker.shown : [it.id]), r.data.id]);  // arrows compare the versions
       stStatus(msg); refresh();
     });
     if ((it.mode === "cartoon" || it.polish) && FINAL.includes(it.state) && config.can_cartoon)
@@ -1224,12 +1195,9 @@ function applyConfig(c) {
   $("stickerSaveAll").hidden = !c.can_save;
   $("stickerOff").hidden = c.can_cutout;
   $("stickerForm").hidden = !c.can_cutout;
-  const cartoonNote = $("choiceCartoon").querySelector("small");
-  if (!cartoonNote.dataset.text) cartoonNote.dataset.text = cartoonNote.textContent;
-  $("choiceCartoon").classList.toggle("off", !c.can_cartoon);
-  cartoonNote.textContent = c.can_cartoon ? cartoonNote.dataset.text :
-    "Needs AI, which is not set up on this server. With an OpenRouter account, add its API key in Settings.";
-  if (!c.can_cartoon) document.querySelector('input[name=mode][value=cutout]').checked = true;
+  $("stickerNoAi").hidden = c.can_cartoon;
+  $("stickerMode").options[0].disabled = !c.can_cartoon;
+  if (!c.can_cartoon) $("stickerMode").value = "cutout";
   showStickerForm();
   if (c.user) $("signOut").title = "Signed in as " + c.user;
 }

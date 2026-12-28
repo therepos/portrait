@@ -81,22 +81,23 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
 
 **Stickers tab:**
 
-1. Pick a picture (or use **Sticker** on a restored photo) and say what is in it. On a wide
+1. Pick a picture (or use **Sticker** on a restored photo) and choose its type. On a wide
    screen the picture shows beside the form, then the sticker as it is made:
-   - **A photo of a person:** the face nearest the middle is cropped head to chest and
+   - **Photo of a person:** the face nearest the middle is cropped head to chest and
      the AI redraws it in a **style** (*Cute anime* by default, or *Webtoon*). Styles are
      plain-language descriptions you can edit, add or delete with **Edit**; **Bring
-     back the built-in styles** undoes your changes. Pick **2 versions to choose from** to
-     get two drawings at once; **›** beside the picture shows the other one. Needs ComfyUI, takes a few minutes each, and asks first if
-     the graphics card has to be freed, like a restore.
-   - **A cartoon or drawing:** cut out as it is, keeping its colours, in a few seconds on
+     back the built-in styles** undoes your changes. Press
+     **Redo** on a sticker for another version; the arrows on the picture go between them.
+     Needs ComfyUI or an OpenRouter key, takes a few minutes, and asks first if the graphics
+     card has to be freed, like a restore.
+   - **Cartoon or drawing:** cut out as it is, keeping its colours, in a few seconds on
      the CPU. Small pictures are enlarged first with an anime upscaler. With **Polish with
      AI first** (on by default when ComfyUI is set up) the AI first redraws the picture
      crisp and clean, keeping it the same, which helps small or blurry pictures; it takes a
      few minutes. The polish instructions can be edited in the page. A plain cut-out can
      be polished later with **Polish**. A plain-colour background is cleared even
      where the cut-out model keeps a patch of it (say, between a tail and a body).
-2. **Quality** (only for AI stickers, when the workflow has a fast mode) works as on the
+2. **Model** (only for AI stickers, when there is more than one to pick from) works as on the
    Restore tab.
 3. **White outline** adds the usual sticker border (switch it per sticker later with **Outline**).
 4. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same

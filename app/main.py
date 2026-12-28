@@ -568,15 +568,14 @@ async def _new_sticker(request, im, name, **fields):
 
 @app.post("/api/stickers")
 async def start_sticker(request: Request, photo: UploadFile | None = File(None), item: str = Form(""),
-                        mode: str = Form("cartoon"), style: int = Form(0), versions: int = Form(1),
+                        mode: str = Form("cartoon"), style: int = Form(0),
                         border: bool = Form(True), polish: bool = Form(False), allow_pause: bool = Form(False),
                         quality: str = Form("")):
     """mode "cartoon": the AI redraws the person in a style; "cutout": a drawing is cut out as it is,
     after the AI redraws it crisp if polish is on."""
     if not sticker.available():
         raise HTTPException(400, "Stickers are not set up on this server (the cut-out model is missing).")
-    versions = min(max(versions, 1), 2) if mode == "cartoon" else 1
-    _queue_limit(request, versions)
+    _queue_limit(request)
     im, name = await _sticker_source(request, photo, item)
     if mode == "cutout":
         im.thumbnail((STICKER_SOURCE_SIDE, STICKER_SOURCE_SIDE), card.Image.LANCZOS)
@@ -592,21 +591,20 @@ async def start_sticker(request: Request, photo: UploadFile | None = File(None),
         return {"items": [_public(i) for i in made]}
     quality = _quality(quality)
     if quality != jobs.CLOUD and not comfy.enabled():
-        raise HTTPException(400, "AI cartoons are not set up on this server. Try \"Just cut it out\".")
+        raise HTTPException(400, "AI cartoons are not set up on this server. Try \"Cartoon or drawing\".")
     extra = _ai_check(request, quality, "AI cartoons")
     try:
         head = await run_in_threadpool(sticker.head_crop, im)
     except card.NoFaceError:
-        raise HTTPException(422, "No face found. For a cartoon or drawing, choose \"Just cut it out\".")
+        raise HTTPException(422, "No face found. For a cartoon or drawing, choose \"Cartoon or drawing\".")
     ask = None if quality == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
     s = _style(request, style)
-    made = [await _new_sticker(request, head, name, mode="cartoon", border=border, style=s["name"],
-                               prompt=s["prompt"], avoid=s.get("avoid", ""), allow_pause=allow_pause,
-                               quality=quality, **extra)
-            for _ in range(versions)]
-    return {"items": [_public(i) for i in made]}
+    made = await _new_sticker(request, head, name, mode="cartoon", border=border, style=s["name"],
+                              prompt=s["prompt"], avoid=s.get("avoid", ""), allow_pause=allow_pause,
+                              quality=quality, **extra)
+    return {"items": [_public(made)]}
 
 
 @app.post("/api/stickers/{item_id}/again")
