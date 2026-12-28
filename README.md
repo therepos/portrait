@@ -81,10 +81,11 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
 
 **Stickers tab:**
 
-1. Say what is in the picture:
+1. Pick a picture (or use **Sticker** on a restored photo) and say what is in it. On a wide
+   screen the picture shows beside the form, then the sticker as it is made:
    - **A photo of a person:** the face nearest the middle is cropped head to chest and
      the AI redraws it in a **style** (*Cute anime* by default, or *Webtoon*). Styles are
-     plain-language descriptions you can edit, add or delete with **Edit styles**; **Bring
+     plain-language descriptions you can edit, add or delete with **Edit**; **Bring
      back the built-in styles** undoes your changes. Pick **2 versions to choose from** to
      get two drawings at once. Needs ComfyUI, takes a few minutes each, and asks first if
      the graphics card has to be freed, like a restore.

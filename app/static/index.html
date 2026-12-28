@@ -116,6 +116,16 @@
   .tile .actions { gap: 6px; }
   .tile .actions button { padding: 5px 8px; font-size: 13px; }
   .tile .actions button[aria-pressed=true] { border-color: var(--text); }
+  /* stickers: only the picked choice shows its note, so the form stays short */
+  #stickerForm .choice:not(.dim):not(:has(input:checked)) small { display: none; }
+  #stickerTab .preview { align-self: stretch; }
+  #stickerTab .preview .stickers { width: 100%; grid-template-columns: none; grid-auto-flow: column;
+                                  grid-auto-columns: minmax(0, 440px); justify-content: center; }
+  #stickerTab .preview .tile { border: 0; padding: 0; }
+  #stickerTab .preview .actions { justify-content: center; }
+  #stickerTab .preview .title, #stickerTab .preview .desc { text-align: center; }
+  #stickerPicked { max-width: 100%; max-height: 70vh; border-radius: 4px; }
+  @media (max-width: 759px) { #stickerTab .preview { display: none; } }  /* the list is right below */
   .from { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 </style>
 </head>
@@ -234,6 +244,7 @@
   </div>
 
   <div id="stickerTab" class="tabpanel" hidden>
+    <div class="editor">
     <section class="panel">
       <div>
         <h1>Make stickers</h1>
@@ -242,6 +253,11 @@
       </div>
       <p id="stickerOff" class="muted" hidden>Stickers are not set up on this server.</p>
       <div id="stickerForm" class="sub" style="border:0;padding:0">
+        <label>Picture
+          <input id="stickerPhoto" type="file" accept="image/*">
+        </label>
+        <div id="stickerFrom" class="from" hidden><span class="grow" id="stickerFromName"></span>
+          <button id="stickerFromClear" class="small">Choose another</button></div>
         <fieldset class="choices">
           <legend>What is in the picture?</legend>
           <label class="choice" id="choiceCartoon"><input type="radio" name="mode" value="cartoon" checked>
@@ -249,16 +265,13 @@
           <label class="choice" id="choiceCutout"><input type="radio" name="mode" value="cutout">
             <span>A cartoon or drawing<small>Cut out as it is. AI can polish it first.</small></span></label>
         </fieldset>
-        <label>Picture
-          <input id="stickerPhoto" type="file" accept="image/*">
-        </label>
-        <div id="stickerFrom" class="from" hidden><span class="grow" id="stickerFromName"></span>
-          <button id="stickerFromClear" class="small">Choose another</button></div>
         <div id="cartoonBox" class="sub">
-          <label>Style
-            <select id="stickerStyle"></select>
-          </label>
-          <div class="row"><button id="styleEditBtn" class="small">Edit styles</button></div>
+          <div class="row" style="align-items:end">
+            <label class="grow">Style
+              <select id="stickerStyle"></select>
+            </label>
+            <button id="styleEditBtn">Edit</button>
+          </div>
           <div id="styleEdit" class="sub" hidden>
             <label>Name <input id="styleName" type="text" autocomplete="off"></label>
             <label>What the AI should draw
@@ -305,6 +318,12 @@
         <p id="stickerStatus" class="status" role="status"></p>
       </div>
     </section>
+    <section class="preview" aria-label="Preview">
+      <div id="stickerPlaceholder" class="placeholder">Your picture appears here.</div>
+      <img id="stickerPicked" alt="Picked picture" hidden>
+      <div id="stickerNow" class="stickers" hidden></div>
+    </section>
+    </div>
     <section class="history" aria-label="Your stickers">
       <div class="row" style="justify-content:space-between">
         <h2>Your stickers</h2>
@@ -655,11 +674,40 @@ async function framePhoto(itemId) {
 }
 
 // ---- sticker tab ----
-const sticker = { from: null };  // a finished restore to use instead of an upload
+// from: a finished restore to use instead of an upload; shown: ids of the stickers in the preview
+const sticker = { from: null, shown: [], picked: null };
 const stStatus = (m, e) => setStatus($("stickerStatus"), m, e);
 function stickerMode() { return document.querySelector('input[name=mode]:checked').value; }
 function polishing() { return stickerMode() === "cutout" && config.can_cartoon && $("stickerPolish").checked; }
+function showPicked() {
+  // the picture about to be used, beside the form
+  const file = $("stickerPhoto").files[0], img = $("stickerPicked");
+  const pick = sticker.from ? sticker.from.id : file || null;
+  if (pick === sticker.picked) return;
+  sticker.picked = pick;
+  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  if (pick) img.src = sticker.from ? "api/items/" + sticker.from.id + "/file" : URL.createObjectURL(file);
+  else img.removeAttribute("src");
+  showStickerPreview();
+}
+function showStickerPreview() {
+  // the picked picture; else the stickers just made or still being made
+  const all = items.filter((i) => i.kind === "sticker");
+  if (!sticker.shown.length) sticker.shown = all.filter(active).slice(0, 2).map((i) => i.id);  // after a reload
+  const list = sticker.picked ? [] : all.filter((i) => sticker.shown.includes(i.id));
+  $("stickerPicked").hidden = !sticker.picked;
+  $("stickerNow").hidden = !list.length;
+  $("stickerPlaceholder").hidden = !!sticker.picked || list.length > 0;
+  $("stickerPlaceholder").textContent = "Your picture appears here.";
+  renderTiles($("stickerNow"), list);
+}
+$("stickerPicked").addEventListener("error", () => {  // e.g. HEIC, which many browsers can't show
+  if (!sticker.picked) return;
+  $("stickerPicked").hidden = true; $("stickerPlaceholder").hidden = false;
+  $("stickerPlaceholder").textContent = "This browser can't show the picture, but it can still be made into a sticker.";
+});
 function showStickerForm() {
+  showPicked();
   $("cartoonBox").hidden = stickerMode() !== "cartoon";
   $("polishBox").hidden = !(stickerMode() === "cutout" && config.can_cartoon);
   $("stickerQuality").hidden = !(choicesShown.stickerQuality && config.can_cartoon &&
@@ -718,7 +766,7 @@ $("stickerStyle").addEventListener("change", () => {
 });
 $("styleEditBtn").addEventListener("click", () => {
   $("styleEdit").hidden = !$("styleEdit").hidden;
-  $("styleEditBtn").textContent = $("styleEdit").hidden ? "Edit styles" : "Close";
+  $("styleEditBtn").textContent = $("styleEdit").hidden ? "Edit" : "Close";
 });
 function styleFromEditor() {
   return { name: $("styleName").value.trim() || "My style", prompt: $("stylePrompt").value.trim(), avoid: $("styleAvoid").value.trim() };
@@ -789,15 +837,19 @@ $("stickerMake").addEventListener("click", async () => {
   showStickerForm();
   if (r.cancelled) return stStatus("Cancelled.");
   if (r.error) return stStatus(r.error, true);
-  stStatus(ai ? "Added to the queue below. The AI takes a few minutes per sticker." : "Cutting out below…");
+  stStatus(ai ? "Added to the queue. The AI takes a few minutes per sticker." : "Added. It takes a few seconds.");
+  sticker.shown = r.data.items.map((i) => i.id);
   $("stickerPhoto").value = ""; sticker.from = null; showStickerForm();
   refresh();
 });
 
 function renderStickers(list) {
-  const box = $("stickerList");
   $("stickerEmpty").hidden = list.length > 0;
   $("stickerBulk").hidden = !list.some((i) => i.state === "done");
+  renderTiles($("stickerList"), list);
+  showStickerPreview();
+}
+function renderTiles(box, list) {
   const keep = new Set(list.map((i) => i.id));
   [...box.children].forEach((el) => { if (!keep.has(el.dataset.id)) el.remove(); });
   list.forEach((it, idx) => {
@@ -845,6 +897,7 @@ function renderStickers(list) {
       const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
       if (r.cancelled) return stStatus("Cancelled.");
       if (r.error) return stStatus(r.error, true);
+      sticker.shown = [r.data.id];
       stStatus(msg); refresh();
     });
     if ((it.mode === "cartoon" || it.polish) && FINAL.includes(it.state) && config.can_cartoon)
