@@ -87,7 +87,7 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      the AI redraws it in a **style** (*Cute anime* by default, or *Webtoon*). Styles are
      plain-language descriptions you can edit, add or delete with **Edit**; **Bring
      back the built-in styles** undoes your changes. Pick **2 versions to choose from** to
-     get two drawings at once. Needs ComfyUI, takes a few minutes each, and asks first if
+     get two drawings at once; **›** beside the picture shows the other one. Needs ComfyUI, takes a few minutes each, and asks first if
      the graphics card has to be freed, like a restore.
    - **A cartoon or drawing:** cut out as it is, keeping its colours, in a few seconds on
      the CPU. Small pictures are enlarged first with an anime upscaler. With **Polish with

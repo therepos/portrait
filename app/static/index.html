@@ -118,13 +118,16 @@
   .tile .actions button[aria-pressed=true] { border-color: var(--text); }
   /* stickers: only the picked choice shows its note, so the form stays short */
   #stickerForm .choice:not(.dim):not(:has(input:checked)) small { display: none; }
-  #stickerTab .preview { align-self: stretch; }
-  #stickerTab .preview .stickers { width: 100%; grid-template-columns: none; grid-auto-flow: column;
-                                  grid-auto-columns: minmax(0, 440px); justify-content: center; }
-  #stickerTab .preview .tile { border: 0; padding: 0; }
-  #stickerTab .preview .actions { justify-content: center; }
-  #stickerTab .preview .title, #stickerTab .preview .desc { text-align: center; }
-  #stickerPicked { max-width: 100%; max-height: 70vh; border-radius: 4px; }
+  .look { position: relative; }
+  .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
+  .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
+                      background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
+  .look img.making { opacity: .6; }
+  .look button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0;
+                 border-radius: 50%; font-size: 24px; line-height: 1; background: var(--panel); }
+  #stickerPrev { left: 8px; }
+  #stickerNext { right: 8px; }
+  #stickerBar { margin-top: 12px; }
   @media (max-width: 759px) { #stickerTab .preview { display: none; } }  /* the list is right below */
   .from { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 </style>
@@ -320,8 +323,15 @@
     </section>
     <section class="preview" aria-label="Preview">
       <div id="stickerPlaceholder" class="placeholder">Your picture appears here.</div>
-      <img id="stickerPicked" alt="Picked picture" hidden>
-      <div id="stickerNow" class="stickers" hidden></div>
+      <div id="stickerLook" hidden>
+        <div class="look">
+          <img id="stickerImg" alt="Preview">
+          <button id="stickerPrev" aria-label="Previous version" title="Previous version">‹</button>
+          <button id="stickerNext" aria-label="Next version" title="Next version">›</button>
+        </div>
+        <div id="stickerBar" class="bar"><div></div></div>
+        <p id="stickerNote" class="hint"></p>
+      </div>
     </section>
     </div>
     <section class="history" aria-label="Your stickers">
@@ -674,36 +684,52 @@ async function framePhoto(itemId) {
 }
 
 // ---- sticker tab ----
-// from: a finished restore to use instead of an upload; shown: ids of the stickers in the preview
-const sticker = { from: null, shown: [], picked: null };
+// from: a finished restore to use instead of an upload; picked: the picture in the preview;
+// shown: ids of the stickers just made, one in the preview at a time; at: which of them
+const sticker = { from: null, picked: null, pickedUrl: "", shown: [], at: 0 };
 const stStatus = (m, e) => setStatus($("stickerStatus"), m, e);
 function stickerMode() { return document.querySelector('input[name=mode]:checked').value; }
 function polishing() { return stickerMode() === "cutout" && config.can_cartoon && $("stickerPolish").checked; }
 function showPicked() {
   // the picture about to be used, beside the form
-  const file = $("stickerPhoto").files[0], img = $("stickerPicked");
+  const file = $("stickerPhoto").files[0];
   const pick = sticker.from ? sticker.from.id : file || null;
   if (pick === sticker.picked) return;
+  if (sticker.pickedUrl.startsWith("blob:")) URL.revokeObjectURL(sticker.pickedUrl);
   sticker.picked = pick;
-  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
-  if (pick) img.src = sticker.from ? "api/items/" + sticker.from.id + "/file" : URL.createObjectURL(file);
-  else img.removeAttribute("src");
+  sticker.pickedUrl = sticker.from ? "api/items/" + sticker.from.id + "/file" : file ? URL.createObjectURL(file) : "";
   showStickerPreview();
 }
+function showMade(ids) { sticker.shown = ids; sticker.at = 0; }
 function showStickerPreview() {
-  // the picked picture; else the stickers just made or still being made
+  // the picked picture; else the stickers just made or still being made, one at a time
   const all = items.filter((i) => i.kind === "sticker");
-  if (!sticker.shown.length) sticker.shown = all.filter(active).slice(0, 2).map((i) => i.id);  // after a reload
-  const list = sticker.picked ? [] : all.filter((i) => sticker.shown.includes(i.id));
-  $("stickerPicked").hidden = !sticker.picked;
-  $("stickerNow").hidden = !list.length;
-  $("stickerPlaceholder").hidden = !!sticker.picked || list.length > 0;
-  $("stickerPlaceholder").textContent = "Your picture appears here.";
-  renderTiles($("stickerNow"), list);
+  if (!sticker.shown.length) showMade(all.filter(active).slice(0, 2).reverse().map((i) => i.id));  // after a reload
+  const list = sticker.picked ? [] : sticker.shown.map((id) => all.find((i) => i.id === id)).filter(Boolean);
+  sticker.at = Math.max(0, Math.min(sticker.at, list.length - 1));
+  const it = list[sticker.at], img = $("stickerImg");
+  const src = sticker.picked ? sticker.pickedUrl :
+    it ? "api/items/" + it.id + "/thumb?" + (it.state === "done" ? "done" + (it.border === false ? "n" : "b") : "src") : "";
+  if ((img.getAttribute("src") || "") !== src) {
+    if (src) img.src = src; else img.removeAttribute("src");
+    $("stickerLook").hidden = !src;
+    $("stickerPlaceholder").hidden = !!src;
+    $("stickerPlaceholder").textContent = "Your picture appears here.";
+  }
+  img.className = it ? "sticker" + (it.state === "done" ? "" : " making") : "";
+  $("stickerPrev").hidden = !it || sticker.at === 0;
+  $("stickerNext").hidden = !it || sticker.at >= list.length - 1;
+  $("stickerBar").hidden = !it || !active(it);
+  $("stickerBar").firstElementChild.style.width = it ? percent(it) + "%" : 0;
+  $("stickerNote").textContent = !it ? "" : [list.length > 1 ? "Version " + (sticker.at + 1) + " of " + list.length : "",
+                                             it.state === "done" ? "" : describe(it)].filter(Boolean).join(" · ");
+  $("stickerNote").hidden = !$("stickerNote").textContent;
 }
-$("stickerPicked").addEventListener("error", () => {  // e.g. HEIC, which many browsers can't show
+$("stickerPrev").addEventListener("click", () => { sticker.at--; showStickerPreview(); });
+$("stickerNext").addEventListener("click", () => { sticker.at++; showStickerPreview(); });
+$("stickerImg").addEventListener("error", () => {  // e.g. HEIC, which many browsers can't show
   if (!sticker.picked) return;
-  $("stickerPicked").hidden = true; $("stickerPlaceholder").hidden = false;
+  $("stickerLook").hidden = true; $("stickerPlaceholder").hidden = false;
   $("stickerPlaceholder").textContent = "This browser can't show the picture, but it can still be made into a sticker.";
 });
 function showStickerForm() {
@@ -838,7 +864,7 @@ $("stickerMake").addEventListener("click", async () => {
   if (r.cancelled) return stStatus("Cancelled.");
   if (r.error) return stStatus(r.error, true);
   stStatus(ai ? "Added to the queue. The AI takes a few minutes per sticker." : "Added. It takes a few seconds.");
-  sticker.shown = r.data.items.map((i) => i.id);
+  showMade(r.data.items.map((i) => i.id));
   $("stickerPhoto").value = ""; sticker.from = null; showStickerForm();
   refresh();
 });
@@ -846,10 +872,8 @@ $("stickerMake").addEventListener("click", async () => {
 function renderStickers(list) {
   $("stickerEmpty").hidden = list.length > 0;
   $("stickerBulk").hidden = !list.some((i) => i.state === "done");
-  renderTiles($("stickerList"), list);
   showStickerPreview();
-}
-function renderTiles(box, list) {
+  const box = $("stickerList");
   const keep = new Set(list.map((i) => i.id));
   [...box.children].forEach((el) => { if (!keep.has(el.dataset.id)) el.remove(); });
   list.forEach((it, idx) => {
@@ -897,7 +921,7 @@ function renderTiles(box, list) {
       const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
       if (r.cancelled) return stStatus("Cancelled.");
       if (r.error) return stStatus(r.error, true);
-      sticker.shown = [r.data.id];
+      showMade([r.data.id]);
       stStatus(msg); refresh();
     });
     if ((it.mode === "cartoon" || it.polish) && FINAL.includes(it.state) && config.can_cartoon)
