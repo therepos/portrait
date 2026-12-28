@@ -93,11 +93,11 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      AI first** (on by default when ComfyUI is set up) the AI first redraws the picture
      crisp and clean, keeping it the same, which helps small or blurry pictures; it takes a
      few minutes. The polish instructions can be edited in the page. A plain cut-out can
-     be polished later with **Polish with AI**. A plain-colour background is cleared even
+     be polished later with **Polish**. A plain-colour background is cleared even
      where the cut-out model keeps a patch of it (say, between a tail and a body).
 2. **Quality** (only for AI stickers, when the workflow has a fast mode) works as on the
    Restore tab.
-3. **White outline** adds the usual sticker border (it can be switched per sticker later).
+3. **White outline** adds the usual sticker border (switch it per sticker later with **Outline**).
 4. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same
    style or polish), or deleted. **Download all (.zip)** and **Save all to folder** (into
    `stickers/` in `SAVE_DIR`, skipping ones already there) keep a backup.

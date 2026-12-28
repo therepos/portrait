@@ -115,6 +115,7 @@
   .tile .title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tile .actions { gap: 6px; }
   .tile .actions button { padding: 5px 8px; font-size: 13px; }
+  .tile .actions button[aria-pressed=true] { border-color: var(--text); }
   .from { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 </style>
 </head>
@@ -611,7 +612,7 @@ function renderList(boxId, emptyId, list) {
         if (it.kind === "restore" && config.can_restore) add("Redo", () => startRestores([it.id]));
       }
       if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
-        add("Try again", () => startRestores([it.id]), true);
+        add("Redo", () => startRestores([it.id]), true);
       if (it.state === WAITING) {
         if (config.can_restore) add("Restore", () => startRestores([it.id]), true);
         add("Remove", async () => { await fetch("api/items/" + it.id, { method: "DELETE" }); refresh(); });
@@ -824,15 +825,18 @@ function renderStickers(list) {
       const b = document.createElement("button");
       b.className = primary ? "primary" : ""; b.textContent = label;
       b.addEventListener("click", fn); actions.append(b);
+      return b;
     };
     if (it.state === "done") {
       add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
-      add(it.border === false ? "Add outline" : "No outline", async () => {
+      const outline = add("Outline", async () => {
         const f = new FormData(); f.append("border", it.border === false ? "true" : "false");
         const res = await fetch("api/stickers/" + it.id + "/border", { method: "POST", body: f });
         if (!res.ok) stStatus(await errorText(res), true);
         refresh();
       });
+      outline.setAttribute("aria-pressed", it.border !== false);  // an on/off button: marked while on
+      outline.title = it.border === false ? "Add the white outline" : "Remove the white outline";
     }
     const aiAction = (label, path, msg) => add(label, async () => {
       stStatus("Adding to the queue…");
@@ -844,9 +848,9 @@ function renderStickers(list) {
       stStatus(msg); refresh();
     });
     if ((it.mode === "cartoon" || it.polish) && FINAL.includes(it.state) && config.can_cartoon)
-      aiAction("Try again", "again", "Another try is in the queue.");
+      aiAction("Redo", "again", "Another try is in the queue.");
     if (it.mode === "cutout" && !it.polish && it.state === "done" && config.can_cartoon)
-      aiAction("Polish with AI", "polish", "A polished copy is in the queue; this one stays as it is.");
+      aiAction("Polish", "polish", "A polished copy is in the queue; this one stays as it is.");
     if (active(it)) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
     else add("Delete", async () => {
       if (!confirm("Delete this sticker?")) return;
