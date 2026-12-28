@@ -108,6 +108,7 @@
   .tile .actions button { padding: 5px 8px; font-size: 13px; }
   .tile .actions button[aria-pressed=true] { border-color: var(--text); }
   .withbutton { flex-wrap: nowrap; align-items: end; }
+  .withbutton button { font-size: 14px; }  /* as tall as the drop-down beside it */
   .look { position: relative; }
   .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
   .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
@@ -198,13 +199,12 @@
           <label>Name
             <input id="name" type="text" placeholder="Name" autocomplete="off">
           </label>
-          <label>Font
-            <select id="font"></select>
-          </label>
-          <div class="row">
-            <button id="fontRemove" class="small" hidden>Remove this font</button>
+          <div class="row withbutton">
+            <label class="grow">Font
+              <select id="font"></select>
+            </label>
+            <button id="fontRemove" title="Remove this font" hidden>Remove</button>
           </div>
-          <p class="muted">Add your own .ttf or .otf fonts with "Add font…". They stay on this server.</p>
           <input id="fontFile" type="file" accept=".ttf,.otf,.ttc,font/ttf,font/otf" hidden>
         </div>
         <label>Zoom <span id="zoomVal">100%</span>
@@ -998,7 +998,7 @@ async function fillFonts(list) {
   const sel = $("font");
   sel.innerHTML = "";
   list.forEach((f) => sel.append(new Option(f.name, f.id)));
-  sel.append(new Option("Add font…", "add"));
+  sel.append(new Option("Add font (.ttf or .otf)…", "add"));
   sel.value = list.some((f) => f.id === settings.font) ? settings.font : "builtin";
   $("fontRemove").hidden = sel.value === "builtin";
 }

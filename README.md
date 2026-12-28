@@ -64,7 +64,7 @@ another model, pick it at the top and press **Redo** (the first result stays).
 2. Choose a layout. **Custom size…** takes any width and height and can be saved by name.
 3. Drag the photo in the preview to move it; scroll or pinch (or the slider) to zoom.
    **Reset framing** goes back to the automatic framing.
-4. Optional: **Add caption** with a date, a name and a font. **Add font…** uploads your
+4. Optional: **Add caption** with a date, a name and a font. **Add font (.ttf or .otf)…** uploads your
    own `.ttf`/`.otf` files (kept on the server only); characters a font lacks, such as
    Chinese, fall back to the built-in Noto Sans TC.
 5. **Download** or **Save to folder**.
