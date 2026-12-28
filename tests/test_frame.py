@@ -1,4 +1,5 @@
 """Layouts, the caption switch, fonts and remembered settings."""
+import io
 import shutil
 
 import pytest
@@ -91,3 +92,23 @@ def test_settings_are_remembered_and_checked(client):
     assert s["layout"] == "square" and s["caption"] is False
     assert s["custom_layouts"] == [{"name": "Blog", "width": 800, "height": 1000}]
     assert client.get("/api/settings").json() == s
+
+
+def test_framed_photo_opens_again_with_its_framing(client, monkeypatch):
+    monkeypatch.setattr(card, "find_faces", lambda im: [card.Face(300, 260, 180)])
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 800), (90, 120, 150)).save(buf, "PNG")
+    opened = client.post("/api/photo", files={"photo": ("me.png", buf.getvalue(), "image/png")}).json()
+    frame = {"layout": "square", "caption": "true", "date": "1 Jan", "name": "Ana", "zoom": "1.2", "dx": "5", "dy": "-8"}
+    item = client.post("/api/cards", data={"id": opened["id"], **frame}).json()["item"]
+    monkeypatch.setattr(card, "find_faces", lambda im: [])  # the face found the first time is kept
+    again = client.post("/api/photo/from-item", data={"item": item}).json()
+    assert again["id"] != opened["id"] and again["name"] == "me.png"
+    e = again["edit"]
+    assert (e["layout"], e["name"], e["date"], e["zoom"], e["dx"], e["dy"]) == ("square", "Ana", "1 Jan", 1.2, 5, -8)
+    assert client.post("/api/card", data={"id": again["id"], **frame}).status_code == 200
+
+    old = store.load(item)
+    del old["edit"]  # made by an earlier version of the app
+    store.save(old)
+    assert client.post("/api/photo/from-item", data={"item": item}).status_code == 409

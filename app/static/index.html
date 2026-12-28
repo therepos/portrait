@@ -71,7 +71,9 @@
     .editor { align-items: stretch; }
     .editor .panel { align-content: start; }
     .editor .preview { container-type: size; min-height: 560px; }
-    .editor .preview .stage img, .editor .preview .look img { max-height: calc(100cqh - 40px); }
+    .editor .preview .stage img { max-height: calc(100cqh - 40px); }
+    .editor .preview .look img { max-height: calc(100cqh - 100px); }  /* room for the note and buttons */
+    #restoreTab .preview { min-height: 480px; }
   }
   .stage { position: relative; overflow: hidden; border-radius: 4px; box-shadow: 0 1px 8px rgba(0,0,0,.15);
            touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
@@ -85,21 +87,37 @@
     .placeholder { padding: 16px 12px; }
   }
   .placeholder { color: var(--muted); text-align: center; padding: 40px 12px; }
-  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 28px 16px; text-align: center;
-          color: var(--muted); cursor: pointer; display: block; }
-  .drop.over { border-color: var(--text); color: var(--text); }
+  .preview.over { outline: 2px dashed var(--text); outline-offset: -8px; }
   .status { font-size: 14px; color: var(--muted); min-height: 1.4em; margin: 0; }
   .status.error { color: var(--error); }
   .muted { color: var(--muted); font-size: 13px; margin: 0; }
   .history { display: grid; gap: 10px; }
-  .item { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start;
-          background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
-  .thumb { width: 72px; height: 92px; border-radius: 6px; background: var(--thumb); display: grid;
+  .thumb { border: 0; padding: 0; border-radius: 6px; background: var(--thumb); display: grid;
            place-items: center; overflow: hidden; color: var(--muted); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb svg { width: 28px; height: 28px; }
-  .item .meta { display: grid; gap: 6px; min-width: 0; }
-  .item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thumb svg { width: 60%; max-width: 28px; }
+  .icon { width: 36px; height: 36px; padding: 0; flex: none; }
+  .icon svg { width: 18px; height: 18px; }
+  .icon[aria-pressed=true] { border-color: var(--text); }
+  /* history: one line per picture, like a statement */
+  .lines { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .lines:empty { display: none; }
+  .item { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 290px) auto; gap: 12px; align-items: center;
+          padding: 8px 12px; cursor: pointer; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .item .thumb { width: 40px; height: 40px; }
+  .item .title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .desc { min-height: 0; }
+  .item .desc:not(.error) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .actions { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; min-width: var(--icons, 0); }
+  #restoreList { --icons: 204px; }  /* five icons, so the lines keep their columns */
+  .item.on { background: var(--bg); }
+  .tile.on { border-color: var(--text); }
+  @media (max-width: 759px) {
+    .item { grid-template-columns: 40px minmax(0, 1fr); gap: 2px 12px; }
+    .item .thumb { grid-row: 1 / 3; }
+    .item .actions { grid-column: 1 / 3; margin-top: 6px; }
+  }
   .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
   .bar > div { height: 100%; width: 0; background: var(--bar); transition: width .5s; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text);
@@ -116,28 +134,32 @@
   .section h3 { font-size: 15px; margin: 0; }
   .stickers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px;
-          display: grid; gap: 6px; align-content: start; min-width: 0; }
+          display: grid; gap: 6px; align-content: start; min-width: 0; cursor: pointer;
+          grid-template-columns: minmax(0, 1fr); }
   .tile .thumb { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px;
                  background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 20px 20px; }
   .tile .thumb img { object-fit: contain; }
   .tile.src .thumb img { object-fit: cover; opacity: .6; }
   .tile .title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tile .actions { gap: 6px; }
-  .tile .actions button { padding: 5px 8px; font-size: 13px; }
-  .tile .actions button[aria-pressed=true] { border-color: var(--text); }
+  .tile .actions { gap: 4px; flex-wrap: nowrap; }
+  .tile .icon { flex: 1 1 0; min-width: 0; max-width: 48px; height: 34px; }
   .withbutton { flex-wrap: nowrap; align-items: end; }
   .withbutton button { font-size: 14px; }  /* as tall as the drop-down beside it */
   .look { position: relative; }
   .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
-  .look img.sticker { width: min(512px, 100cqh - 60px); aspect-ratio: 1; object-fit: contain;
+  .look img.sticker { width: min(512px, 100cqh - 100px); aspect-ratio: 1; object-fit: contain;
                       background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
   .look img.making { opacity: .6; }
   .look button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0;
                  border-radius: 50%; font-size: 24px; line-height: 1; background: var(--panel); }
-  #stickerPrev { left: 8px; }
-  #stickerNext { right: 8px; }
-  #stickerBar { margin-top: 12px; }
-  @media (max-width: 759px) { #stickerTab .preview { display: none; } }  /* the list is right below */
+  .look .prev { left: 8px; }
+  .look .next { right: 8px; }
+  .preview .bar { margin-top: 10px; }
+  .preview .actions { justify-content: center; margin-top: 10px; }
+  @media (max-width: 759px) {  /* phones: no empty preview box */
+    .preview:has(> .placeholder.idle:not([hidden])) { display: none; }
+    .look img { max-height: 60vh; }
+  }
   .from { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 </style>
 </head>
@@ -153,6 +175,7 @@
   </nav>
 
   <div id="restoreTab" class="tabpanel">
+    <div class="editor">
     <section class="panel">
       <div>
         <h1>Restore photos</h1>
@@ -160,25 +183,36 @@
       </div>
       <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server. If you have an OpenRouter
         account, you can add its API key in <a href="#" data-settings>Settings</a> to restore with a paid online model.</p>
-      <label id="drop" class="drop">Tap to choose photos, or drop them here
-        <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
+      <label id="restorePick">Photos
+        <input id="restoreFiles" type="file" accept="image/*" multiple>
       </label>
       <label id="restoreQualityBox" hidden>Model
         <select id="restoreQuality"></select>
         <span id="restoreQualityNote" class="muted" hidden></span>
       </label>
+      <div class="row"><button id="restoreAll" class="primary" disabled>Restore</button></div>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
+    <section id="restorePreview" class="preview" aria-label="Preview">
+      <div id="restorePlaceholder" class="placeholder idle">Your photo appears here. You can also drop photos here.</div>
+      <div id="restoreLook" hidden>
+        <div class="look">
+          <img id="restoreImg" alt="Preview">
+          <button id="restorePrev" class="prev" aria-label="Previous" title="Previous">‹</button>
+          <button id="restoreNext" class="next" aria-label="Next" title="Next">›</button>
+        </div>
+        <div id="restoreBar" class="bar"><div></div></div>
+        <p id="restoreNote" class="hint"></p>
+        <div id="restoreActions" class="row actions"></div>
+      </div>
+    </section>
+    </div>
     <section class="history" aria-label="Restored photos">
       <div class="row" style="justify-content:space-between">
         <h2>Restored photos</h2>
         <span class="muted retention"></span>
       </div>
-      <div id="restoreWaiting" class="row" hidden>
-        <span id="restoreWaitingText" class="grow muted"></span>
-        <button id="restoreAll" class="small primary">Restore all</button>
-      </div>
-      <div id="restoreList" class="history"></div>
+      <div id="restoreList" class="lines"></div>
       <p id="restoreEmpty" class="muted">Photos you restore appear here.</p>
     </section>
   </div>
@@ -249,7 +283,7 @@
         <h2>Framed photos</h2>
         <span class="muted retention"></span>
       </div>
-      <div id="cardList" class="history"></div>
+      <div id="cardList" class="lines"></div>
       <p id="cardEmpty" class="muted">Pictures you download or save appear here.</p>
     </section>
   </div>
@@ -325,16 +359,17 @@
         <p id="stickerStatus" class="status" role="status"></p>
       </div>
     </section>
-    <section class="preview" aria-label="Preview">
-      <div id="stickerPlaceholder" class="placeholder">Your picture appears here.</div>
+    <section id="stickerPreview" class="preview" aria-label="Preview">
+      <div id="stickerPlaceholder" class="placeholder idle">Your picture appears here.</div>
       <div id="stickerLook" hidden>
         <div class="look">
           <img id="stickerImg" alt="Preview">
-          <button id="stickerPrev" aria-label="Previous version" title="Previous version">‹</button>
-          <button id="stickerNext" aria-label="Next version" title="Next version">›</button>
+          <button id="stickerPrev" class="prev" aria-label="Previous" title="Previous">‹</button>
+          <button id="stickerNext" class="next" aria-label="Next" title="Next">›</button>
         </div>
         <div id="stickerBar" class="bar"><div></div></div>
         <p id="stickerNote" class="hint"></p>
+        <div id="stickerActions" class="row actions"></div>
       </div>
     </section>
     </div>
@@ -511,6 +546,7 @@ rememberQuality("restoreQuality", "restore_quality");
 rememberQuality("stickerQuality", "sticker_quality");
 
 // ---- restore tab ----
+const working = new Set();  // tabs whose message says work is going on; cleared once it is done
 const rStatus = (m, e) => setStatus($("restoreStatus"), m, e);
 async function restoreFiles(files) {
   const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
@@ -522,11 +558,12 @@ async function restoreFiles(files) {
     f.append("photo", file);
     const res = await fetch("api/restores", { method: "POST", body: f });
     if (!res.ok) { rStatus(await errorText(res), true); return refresh(); }
+    const it = await res.json();
     added++;
     await refresh();
+    if (added === 1) restoreLook.show([it.id]);
   }
-  rStatus(added === 1 ? "Added below. Press Restore to start it, or Remove if it's the wrong photo." :
-          added + " photos added below. Press Restore all to start, or remove any you don't want.");
+  rStatus(added === 1 ? "Added. Press Restore to start." : added + " photos added. Press Restore to start.");
 }
 async function startRestores(ids) {
   // ids: the items to start, or [] for every waiting photo
@@ -536,15 +573,20 @@ async function startRestores(ids) {
   const r = await postWithPause("api/restores/start", f);
   if (r.cancelled) return rStatus("Not started.");
   if (r.error) return rStatus(r.error, true);
-  const n = r.data.items.length;
-  rStatus(n === 1 ? "Restoring. It's in the queue below." : n + " photos are in the queue below.");
-  refresh();
+  const made = r.data.items.map((i) => i.id), n = made.length;
+  rStatus(n === 1 ? "Restoring. You can leave this page." : "Restoring " + n + " photos. You can leave this page.");
+  await refresh();
+  working.add("restore");
+  if (ids.length) restoreLook.add(ids[0], made[0]);
+  else restoreLook.show(made, made[0]);  // the one being restored now
 }
 $("restoreAll").addEventListener("click", () => startRestores([]));
 $("restoreFiles").addEventListener("change", () => { restoreFiles($("restoreFiles").files); $("restoreFiles").value = ""; });
-["dragenter", "dragover"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.add("over"); }));
-["dragleave", "drop"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.remove("over"); }));
-$("drop").addEventListener("drop", (e) => restoreFiles(e.dataTransfer.files));
+["dragenter", "dragover"].forEach((ev) => $("restoreTab").addEventListener(ev, (e) => {
+  e.preventDefault(); if (config.can_restore) $("restorePreview").classList.add("over");
+}));
+["dragleave", "drop"].forEach((ev) => $("restoreTab").addEventListener(ev, (e) => { e.preventDefault(); $("restorePreview").classList.remove("over"); }));
+$("restoreTab").addEventListener("drop", (e) => { if (config.can_restore) restoreFiles(e.dataTransfer.files); });
 
 // ---- histories ----
 const phaseWords = { queued: "Waiting in queue", pausing: "Freeing the graphics card", loading: "Loading the AI model",
@@ -579,67 +621,143 @@ function percent(it) {
   if (it.state === "pausing") return 4;
   return 0;
 }
-function setThumb(el, it) {
-  const box = el.querySelector(".thumb");
-  const key = it.state === "done" ? "done" + (it.border === false ? "n" : "b") : "src";
-  el.classList.toggle("src", key === "src");
+// ---- buttons for one picture: the same icons in the preview and in the history ----
+const ICONS = {
+  Download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  Frame: '<path d="M22 6H2"/><path d="M22 18H2"/><path d="M6 2v20"/><path d="M18 2v20"/>',
+  Sticker: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M14.5 3v4.500a2 2 0 0 0 2 2H21"/><path d="M8 13h.01"/><path d="M15 13h.01"/><path d="M9.500 16.500s.8 1 2.200 1 2.300-1 2.300-1"/>',
+  Outline: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.200 2.450"/><circle cx="12" cy="12" r="4.500" fill="currentColor"/>',
+  Redo: '<path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/>',
+  Polish: '<path d="m11 4 1.900 5.600 5.600 1.900-5.600 1.900L11 19l-1.900-5.600-5.600-1.900 5.600-1.900z"/><path d="M19 16v5"/><path d="M16.500 18.500h5"/>',
+  Delete: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5"/><path d="M14 11v5"/>',
+  Cancel: '<path d="m6 6 12 12"/><path d="M18 6 6 18"/>',
+  Restore: '<path d="m7 4 13 8-13 8z"/>',
+};
+function fillActions(box, it) {
+  const waiting = it.state === WAITING && items.filter((i) => i.state === WAITING).length > 1;
+  const key = [it.id, it.state, it.border, waiting, config.can_restore, config.can_cutout, config.can_cartoon].join();
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  box.innerHTML = PHOTO_ICON;  // placeholder until the picture loads
-  const img = new Image();
-  img.alt = "";
-  img.onload = () => { box.innerHTML = ""; box.append(img); };
-  img.onerror = () => { box.dataset.key = ""; };  // try again on the next refresh
-  img.src = "api/items/" + it.id + "/thumb?" + key;
+  box.innerHTML = "";
+  const add = (name, tip, fn, primary) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "icon" + (primary ? " primary" : ""); b.title = tip;
+    b.setAttribute("aria-label", name);
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+      'stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+    b.addEventListener("click", fn); box.append(b);
+    return b;
+  };
+  const done = it.state === "done", ended = FINAL.includes(it.state);
+  if (done) add("Download", "Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
+  if (it.kind === "restore") {
+    if (done) add("Frame", "Frame this photo", () => framePhoto(it.id));
+    if (done && config.can_cutout) add("Sticker", "Make a sticker", () => stickerFromRestore(it));
+    // the model picked in the form, as for Restore; the first result stays
+    if (ended && config.can_restore) add("Redo", "Redo with the chosen model", () => { toPreview("restore"); startRestores([it.id]); }, !done);
+    if (waiting && config.can_restore) add("Restore", "Restore only this one", () => startRestores([it.id]), true);
+  }
+  if (it.kind === "sticker") {
+    if (done) {
+      const outlined = it.border !== false;
+      add("Outline", outlined ? "Without the white outline" : "With a white outline", () => switchOutline(it))
+        .setAttribute("aria-pressed", outlined);  // marked when this one has the outline
+    }
+    if ((it.mode === "cartoon" || it.polish) && ended && config.can_cartoon)
+      add("Redo", "Make another version", () => stickerAgain(it, "again"), !done);
+    if (it.mode === "cutout" && !it.polish && done && config.can_cartoon)
+      add("Polish", "Polish with AI", () => stickerAgain(it, "polish"));
+  }
+  if (active(it)) add("Cancel", "Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
+  else add("Delete", it.state === WAITING ? "Remove" : "Delete", async () => {
+    if (ended && !confirm(it.kind === "sticker" ? "Delete this sticker?" : "Delete this from the history?")) return;
+    await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
+  });
 }
-function renderList(boxId, emptyId, list) {
-  const box = $(boxId);
-  $(emptyId).hidden = list.length > 0;
+
+// ---- preview: the picture being worked on, with arrows when there are more ----
+// ids: what it holds, oldest first; everything not finished yet is always among them.
+// picked: address of a picture chosen but not used yet, which comes first.
+function makeLook(name, kind) {
+  const el = (part) => $(name + part), idle = el("Placeholder").textContent;
+  const look = { ids: [], cur: null, at: 0, picked: "" };
+  look.show = (ids, cur = ids[ids.length - 1]) => { look.ids = ids; look.cur = cur; look.draw(); };
+  look.add = (from, id) => look.show([...new Set([...(look.ids.includes(from) ? look.ids : [from]), id])], id);  // a new version beside the old
+  look.pick = (url) => { look.picked = url; look.show([], url ? "picked" : null); };
+  look.draw = () => {
+    const all = items.filter((i) => i.kind === kind);
+    for (const i of [...all].reverse()) if (!FINAL.includes(i.state) && !look.ids.includes(i.id)) look.ids.push(i.id);
+    const list = look.ids.map((id) => all.find((i) => i.id === id)).filter(Boolean);
+    if (look.picked) list.unshift({ id: "picked" });
+    const found = list.findIndex((i) => i.id === look.cur);
+    look.at = found >= 0 ? found : Math.max(0, Math.min(look.at, list.length - 1));
+    const entry = list[look.at], it = entry && entry.id !== "picked" ? entry : null, img = el("Img");
+    look.cur = entry ? entry.id : null;
+    look.step = (n) => { look.cur = list[look.at + n].id; look.draw(); };
+    const src = !entry ? "" : !it ? look.picked :
+      "api/items/" + it.id + (it.state !== "done" ? "/source" : kind === "sticker" ? "/thumb" : "/file");
+    if ((img.getAttribute("src") || "") !== src) {
+      if (src) img.src = src; else img.removeAttribute("src");
+      el("Look").hidden = !src; el("Placeholder").hidden = !!src;
+      el("Placeholder").textContent = idle; el("Placeholder").classList.add("idle");
+    }
+    img.className = !it ? "" : it.state === "done" ? (kind === "sticker" ? "sticker" : "") : active(it) ? "making" : "";
+    el("Prev").hidden = !look.at;
+    el("Next").hidden = look.at >= list.length - 1;
+    el("Bar").hidden = !it || !active(it);
+    el("Bar").firstElementChild.style.width = it ? percent(it) + "%" : 0;
+    el("Note").textContent = [list.length > 1 ? (look.at + 1) + " of " + list.length : "", it ? describe(it) : ""].filter(Boolean).join(" · ");
+    el("Note").hidden = !el("Note").textContent;
+    el("Actions").hidden = !it;
+    if (it) fillActions(el("Actions"), it);
+    document.querySelectorAll("#" + name + "List > *").forEach((row) => row.classList.toggle("on", !!it && row.dataset.id === it.id));
+  };
+  el("Prev").addEventListener("click", () => look.step(-1));
+  el("Next").addEventListener("click", () => look.step(1));
+  el("Img").addEventListener("error", () => {  // e.g. HEIC, which many browsers can't show
+    if (look.cur !== "picked") return;
+    el("Look").hidden = true; el("Placeholder").hidden = false; el("Placeholder").classList.remove("idle");
+    el("Placeholder").textContent = "This browser can't show the picture, but it can still be used.";
+  });
+  return look;
+}
+const restoreLook = makeLook("restore", "restore"), stickerLook = makeLook("sticker", "sticker");
+function toPreview(name) {
+  const box = name === "card" ? document.querySelector("#portraitTab .preview") : $(name + "Preview");
+  setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+}
+function openItem(it) {
+  // a picture from the history, back in the preview to look at or change
+  if (it.kind === "card") return openFramed(it.id);
+  (it.kind === "restore" ? restoreLook : stickerLook).show([it.id]);
+  toPreview(it.kind);
+}
+
+// ---- history: finished pictures. An entry never changes; changes make new ones. ----
+function renderList(name, list, cls) {
+  const box = $(name + "List");
+  list = list.filter((i) => FINAL.includes(i.state));
+  $(name + "Empty").hidden = list.length > 0;
   const keep = new Set(list.map((i) => i.id));
   [...box.children].forEach((el) => { if (!keep.has(el.dataset.id)) el.remove(); });
   list.forEach((it, idx) => {
     let el = box.querySelector('[data-id="' + it.id + '"]');
     if (!el) {
       el = document.createElement("div");
-      el.className = "item"; el.dataset.id = it.id;
-      el.innerHTML = '<div class="thumb"></div><div class="meta"><div class="title"></div><div class="desc status"></div>' +
-        '<div class="bar" hidden><div></div></div><div class="row actions"></div></div>';
+      el.className = cls + (it.state === "done" ? "" : " src"); el.dataset.id = it.id;
+      el.innerHTML = '<button type="button" class="thumb" aria-label="Open" title="Open">' + PHOTO_ICON + '</button><div class="title"></div>' +
+        '<div class="desc status"></div><div class="row actions"></div>';
+      el.querySelector(".title").textContent = el.querySelector(".title").title = it.name || "photo";
+      el.querySelector(".desc").textContent = el.querySelector(".desc").title = describe(it);
+      el.querySelector(".desc").classList.toggle("error", it.state === "error");
+      const img = new Image();
+      img.alt = "";
+      img.onload = () => el.querySelector(".thumb").replaceChildren(img);
+      img.src = "api/items/" + it.id + "/thumb?" + it.state;
+      el.addEventListener("click", (e) => { if (!e.target.closest(".actions")) openItem(it); });
     }
     if (box.children[idx] !== el) box.insertBefore(el, box.children[idx] || null);
-    setThumb(el, it);
-    el.querySelector(".title").textContent = it.name || "photo";
-    const desc = el.querySelector(".desc");
-    desc.textContent = describe(it);
-    desc.className = "desc status" + (it.state === "error" ? " error" : "");
-    el.querySelector(".bar").hidden = !active(it);
-    el.querySelector(".bar > div").style.width = percent(it) + "%";
-    const actions = el.querySelector(".actions");
-    if (actions.dataset.state !== it.state) {
-      actions.dataset.state = it.state;
-      actions.innerHTML = "";
-      const add = (label, fn, primary) => {
-        const b = document.createElement("button");
-        b.className = "small" + (primary ? " primary" : ""); b.textContent = label;
-        b.addEventListener("click", fn); actions.append(b);
-      };
-      if (it.state === "done") {
-        add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
-        if (it.kind === "restore") add("Frame", () => framePhoto(it.id));
-        if (it.kind === "restore" && config.can_cutout) add("Sticker", () => stickerFromRestore(it));
-        // the model picked at the top of the tab, as for Restore; the first result stays
-        if (it.kind === "restore" && config.can_restore) add("Redo", () => startRestores([it.id]));
-      }
-      if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
-        add("Redo", () => startRestores([it.id]), true);
-      if (it.state === WAITING) {
-        if (config.can_restore) add("Restore", () => startRestores([it.id]), true);
-        add("Remove", async () => { await fetch("api/items/" + it.id, { method: "DELETE" }); refresh(); });
-      } else if (active(it)) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
-      else add("Delete", async () => {
-        if (!confirm("Delete this from the history?")) return;
-        await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
-      });
-    }
+    fillActions(el.querySelector(".actions"), it);
   });
 }
 async function refresh() {
@@ -649,12 +767,17 @@ async function refresh() {
     const data = await res.json();
     items = data.items;
     document.querySelectorAll(".retention").forEach((el) => { el.textContent = "Kept for " + data.retention_days + " days"; });
-    renderList("restoreList", "restoreEmpty", items.filter((i) => i.kind === "restore"));
-    const waiting = items.filter((i) => i.kind === "restore" && i.state === WAITING).length;
-    $("restoreWaiting").hidden = waiting < 2 || !config.can_restore;
-    $("restoreWaitingText").textContent = waiting + " photos not started yet";
-    renderList("cardList", "cardEmpty", items.filter((i) => i.kind === "card"));
-    renderStickers(items.filter((i) => i.kind === "sticker"));
+    const of = (kind) => items.filter((i) => i.kind === kind);
+    renderList("restore", of("restore"), "item");
+    renderList("card", of("card"), "item");
+    renderList("sticker", of("sticker"), "tile");
+    $("stickerBulk").hidden = !of("sticker").some((i) => i.state === "done");
+    restoreLook.draw(); stickerLook.draw();
+    for (const [kind, say] of [["restore", rStatus], ["sticker", stStatus]])
+      if (working.has(kind) && !of(kind).some(active)) { working.delete(kind); say(""); }
+    const waiting = of("restore").filter((i) => i.state === WAITING).length;
+    $("restoreAll").disabled = !waiting;
+    $("restoreAll").textContent = waiting > 1 ? "Restore " + waiting + " photos" : "Restore";
   } catch {}
 }
 function poll() {
@@ -672,10 +795,31 @@ async function framePhoto(itemId) {
   startSession((await res.json()).id);
 }
 
+async function openFramed(itemId) {
+  // a framed photo from the history, with the framing it was made with
+  toPreview("card");
+  status("Opening…");
+  const f = new FormData(); f.append("item", itemId);
+  const res = await fetch("api/photo/from-item", { method: "POST", body: f });
+  if (!res.ok) return status(await errorText(res), true);
+  const { id, edit } = await res.json();
+  if (edit.layout === "custom") {
+    const i = settings.custom_layouts.findIndex((c) => c.width === edit.width && c.height === edit.height);
+    $("layout").value = i >= 0 ? "saved:" + i : "new";
+    if (i < 0) { $("customW").value = edit.width; $("customH").value = edit.height; }
+  } else $("layout").value = edit.layout;
+  showCustom();
+  $("caption").checked = edit.caption; showCaption();
+  $("date").value = edit.date; $("name").value = edit.name;
+  if ([...$("font").options].some((o) => o.value === edit.font)) { settings.font = $("font").value = edit.font; }
+  $("fontRemove").hidden = $("font").value === "builtin";
+  $("photo").value = "";
+  startSession(id, edit);
+}
+
 // ---- sticker tab ----
-// from: a finished restore to use instead of an upload; picked: the picture in the preview;
-// shown: ids of the sticker just made and its redos, one in the preview at a time; at: which of them
-const sticker = { from: null, picked: null, pickedUrl: "", shown: [], at: 0 };
+// from: a finished restore to use instead of an upload; picked: what the preview shows of it
+const sticker = { from: null, picked: null, url: "" };
 const stStatus = (m, e) => setStatus($("stickerStatus"), m, e);
 function stickerMode() { return $("stickerMode").value; }
 function polishing() { return stickerMode() === "cutout" && config.can_cartoon && $("stickerPolish").checked; }
@@ -684,43 +828,11 @@ function showPicked() {
   const file = $("stickerPhoto").files[0];
   const pick = sticker.from ? sticker.from.id : file || null;
   if (pick === sticker.picked) return;
-  if (sticker.pickedUrl.startsWith("blob:")) URL.revokeObjectURL(sticker.pickedUrl);
+  if (sticker.url.startsWith("blob:")) URL.revokeObjectURL(sticker.url);
   sticker.picked = pick;
-  sticker.pickedUrl = sticker.from ? "api/items/" + sticker.from.id + "/file" : file ? URL.createObjectURL(file) : "";
-  showStickerPreview();
+  sticker.url = sticker.from ? "api/items/" + sticker.from.id + "/file" : file ? URL.createObjectURL(file) : "";
+  stickerLook.pick(sticker.url);
 }
-function showMade(ids) { sticker.shown = ids; sticker.at = ids.length - 1; }  // the newest
-function showStickerPreview() {
-  // the picked picture; else the stickers just made or still being made, one at a time
-  const all = items.filter((i) => i.kind === "sticker");
-  if (!sticker.shown.length) showMade(all.filter(active).slice(0, 1).map((i) => i.id));  // after a reload
-  const list = sticker.picked ? [] : sticker.shown.map((id) => all.find((i) => i.id === id)).filter(Boolean);
-  sticker.at = Math.max(0, Math.min(sticker.at, list.length - 1));
-  const it = list[sticker.at], img = $("stickerImg");
-  const src = sticker.picked ? sticker.pickedUrl :
-    it ? "api/items/" + it.id + "/thumb?" + (it.state === "done" ? "done" + (it.border === false ? "n" : "b") : "src") : "";
-  if ((img.getAttribute("src") || "") !== src) {
-    if (src) img.src = src; else img.removeAttribute("src");
-    $("stickerLook").hidden = !src;
-    $("stickerPlaceholder").hidden = !!src;
-    $("stickerPlaceholder").textContent = "Your picture appears here.";
-  }
-  img.className = it ? "sticker" + (it.state === "done" ? "" : " making") : "";
-  $("stickerPrev").hidden = !it || sticker.at === 0;
-  $("stickerNext").hidden = !it || sticker.at >= list.length - 1;
-  $("stickerBar").hidden = !it || !active(it);
-  $("stickerBar").firstElementChild.style.width = it ? percent(it) + "%" : 0;
-  $("stickerNote").textContent = !it ? "" : [list.length > 1 ? "Version " + (sticker.at + 1) + " of " + list.length : "",
-                                             it.state === "done" ? "" : describe(it)].filter(Boolean).join(" · ");
-  $("stickerNote").hidden = !$("stickerNote").textContent;
-}
-$("stickerPrev").addEventListener("click", () => { sticker.at--; showStickerPreview(); });
-$("stickerNext").addEventListener("click", () => { sticker.at++; showStickerPreview(); });
-$("stickerImg").addEventListener("error", () => {  // e.g. HEIC, which many browsers can't show
-  if (!sticker.picked) return;
-  $("stickerLook").hidden = true; $("stickerPlaceholder").hidden = false;
-  $("stickerPlaceholder").textContent = "This browser can't show the picture, but it can still be made into a sticker.";
-});
 function showStickerForm() {
   showPicked();
   $("cartoonBox").hidden = stickerMode() !== "cartoon";
@@ -850,76 +962,42 @@ $("stickerMake").addEventListener("click", async () => {
   if (r.cancelled) return stStatus("Cancelled.");
   if (r.error) return stStatus(r.error, true);
   stStatus(ai ? "Added to the queue. The AI takes a few minutes." : "Added. It takes a few seconds.");
-  showMade(r.data.items.map((i) => i.id));
   $("stickerPhoto").value = ""; sticker.from = null; showStickerForm();
-  refresh();
+  await refresh();
+  working.add("sticker");
+  stickerLook.show(r.data.items.map((i) => i.id));
 });
 
-function renderStickers(list) {
-  $("stickerEmpty").hidden = list.length > 0;
-  $("stickerBulk").hidden = !list.some((i) => i.state === "done");
-  showStickerPreview();
-  const box = $("stickerList");
-  const keep = new Set(list.map((i) => i.id));
-  [...box.children].forEach((el) => { if (!keep.has(el.dataset.id)) el.remove(); });
-  list.forEach((it, idx) => {
-    let el = box.querySelector('[data-id="' + it.id + '"]');
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "tile"; el.dataset.id = it.id;
-      el.innerHTML = '<div class="thumb"></div><div class="title"></div><div class="desc status"></div>' +
-        '<div class="bar" hidden><div></div></div><div class="row actions"></div>';
-    }
-    if (box.children[idx] !== el) box.insertBefore(el, box.children[idx] || null);
-    setThumb(el, it);
-    el.querySelector(".title").textContent = it.name || "picture";
-    const desc = el.querySelector(".desc");
-    desc.textContent = describe(it);
-    desc.className = "desc status" + (it.state === "error" ? " error" : "");
-    el.querySelector(".bar").hidden = !active(it);
-    el.querySelector(".bar > div").style.width = percent(it) + "%";
-    const actions = el.querySelector(".actions");
-    const key = it.state + (it.border === false ? "n" : "b");
-    if (actions.dataset.key === key) return;
-    actions.dataset.key = key;
-    actions.innerHTML = "";
-    const add = (label, fn, primary) => {
-      const b = document.createElement("button");
-      b.className = primary ? "primary" : ""; b.textContent = label;
-      b.addEventListener("click", fn); actions.append(b);
-      return b;
-    };
-    if (it.state === "done") {
-      add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
-      const outline = add("Outline", async () => {
-        const f = new FormData(); f.append("border", it.border === false ? "true" : "false");
-        const res = await fetch("api/stickers/" + it.id + "/border", { method: "POST", body: f });
-        if (!res.ok) stStatus(await errorText(res), true);
-        refresh();
-      });
-      outline.setAttribute("aria-pressed", it.border !== false);  // an on/off button: marked while on
-      outline.title = it.border === false ? "Add the white outline" : "Remove the white outline";
-    }
-    const aiAction = (label, path, msg) => add(label, async () => {
-      stStatus("Adding to the queue…");
-      const f = new FormData();
-      f.append("quality", chosenQuality("stickerQuality"));
-      const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
-      if (r.cancelled) return stStatus("Cancelled.");
-      if (r.error) return stStatus(r.error, true);
-      showMade([...(sticker.shown.includes(it.id) ? sticker.shown : [it.id]), r.data.id]);  // arrows compare the versions
-      stStatus(msg); refresh();
-    });
-    if ((it.mode === "cartoon" || it.polish) && FINAL.includes(it.state) && config.can_cartoon)
-      aiAction("Redo", "again", "Another try is in the queue.");
-    if (it.mode === "cutout" && !it.polish && it.state === "done" && config.can_cartoon)
-      aiAction("Polish", "polish", "A polished copy is in the queue; this one stays as it is.");
-    if (active(it)) add("Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
-    else add("Delete", async () => {
-      if (!confirm("Delete this sticker?")) return;
-      await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
-    });
-  });
+let switching = false;
+async function switchOutline(it) {
+  // the same sticker with or without the outline, as another version
+  if (switching) return;
+  switching = true;
+  toPreview("sticker");
+  try { await makeOutline(it); } finally { switching = false; }
+}
+async function makeOutline(it) {
+  stStatus("Changing the outline…");
+  const f = new FormData(); f.append("border", it.border === false ? "true" : "false");
+  const res = await fetch("api/stickers/" + it.id + "/border", { method: "POST", body: f });
+  if (!res.ok) return stStatus(await errorText(res), true);
+  const made = await res.json();
+  stStatus("");
+  await refresh();
+  stickerLook.add(it.id, made.id);
+}
+async function stickerAgain(it, path) {
+  toPreview("sticker");
+  stStatus("Adding to the queue…");
+  const f = new FormData();
+  f.append("quality", chosenQuality("stickerQuality"));
+  const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
+  if (r.cancelled) return stStatus("Cancelled.");
+  if (r.error) return stStatus(r.error, true);
+  stStatus("Making another version. This one stays as it is.");
+  await refresh();
+  working.add("sticker");
+  stickerLook.add(it.id, r.data.id);
 }
 $("stickerZip").addEventListener("click", () => { location.href = "api/stickers.zip"; });
 $("stickerSaveAll").addEventListener("click", async () => {
@@ -1165,10 +1243,10 @@ $("stage").addEventListener("wheel", (e) => {
 }, { passive: false });
 window.addEventListener("resize", applyTransform);
 
-function startSession(id) {
-  state.id = id; state.dx = 0; state.dy = 0; state.zoom = 1;
-  state.shown = { ...state.shown, dx: 0, dy: 0, zoom: 1 };
-  $("zoom").value = 1; $("zoomVal").textContent = "100%";
+function startSession(id, { dx = 0, dy = 0, zoom = 1 } = {}) {
+  state.id = id; Object.assign(state, { dx, dy, zoom });
+  state.shown = { ...state.shown, dx, dy, zoom };
+  $("zoom").value = zoom; $("zoomVal").textContent = Math.round(zoom * 100) + "%";
   status(""); render(false);
 }
 
@@ -1205,7 +1283,7 @@ function applyConfig(c) {
   Object.assign(config, c);
   $("save").hidden = !c.can_save;
   $("restoreOff").hidden = c.can_restore;
-  $("drop").hidden = !c.can_restore;
+  $("restorePick").hidden = $("restoreAll").parentElement.hidden = !c.can_restore;
   $("signOut").hidden = !c.auth;
   $("stickerSaveAll").hidden = !c.can_save;
   $("stickerOff").hidden = c.can_cutout;
