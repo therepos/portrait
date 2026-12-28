@@ -172,10 +172,10 @@ def test_cartoon_needs_ai_and_a_face(client, monkeypatch):
     monkeypatch.setattr(card, "find_faces", lambda im: [])
     r = client.post("/api/stickers", data={"mode": "cartoon"},
                     files={"photo": ("me.png", png(disc_picture()), "image/png")})
-    assert r.status_code == 422 and "cut it out" in r.json()["detail"]
+    assert r.status_code == 422 and "Cartoon or drawing" in r.json()["detail"]
 
 
-def test_cartoon_queues_two_versions_with_the_chosen_style(client, monkeypatch):
+def test_cartoon_queues_one_sticker_with_the_chosen_style(client, monkeypatch):
     monkeypatch.setattr(comfy, "enabled", lambda: True)
     monkeypatch.setattr(card, "find_faces", lambda im: [card.Face(200, 180, 80)])
 
@@ -183,11 +183,11 @@ def test_cartoon_queues_two_versions_with_the_chosen_style(client, monkeypatch):
         return None
     monkeypatch.setattr(comfy, "vram_free", roomy)
     client.put("/api/settings", json={"sticker_styles": [{"name": "Mine", "prompt": "draw it", "avoid": "photo"}]})
-    r = client.post("/api/stickers", data={"mode": "cartoon", "versions": "2", "style": "0"},
+    r = client.post("/api/stickers", data={"mode": "cartoon", "style": "0"},
                     files={"photo": ("me.png", png(disc_picture()), "image/png")})
     assert r.status_code == 200, r.text
     made = [store.load(i["id"]) for i in r.json()["items"]]
-    assert len(made) == 2 and all(jobs.on_gpu(i) and i["prompt"] == "draw it" and i["style"] == "Mine" for i in made)
+    assert len(made) == 1 and jobs.on_gpu(made[0]) and made[0]["prompt"] == "draw it" and made[0]["style"] == "Mine"
 
 
 def test_finished_stickers_never_expire(monkeypatch, tmp_path):
