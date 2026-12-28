@@ -109,6 +109,12 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   height, per layout; custom sizes interpolate from their shape (`card.custom`).
 - A restore takes about 5 minutes on an RTX 4000 SFF in Best quality (40 steps); Fast
   (4 steps) is much quicker but can be a little soft.
+- **Preview and history** (`makeLook`, `renderList`, `fillActions` in `index.html`): the
+  preview always holds everything unfinished, plus what was just made or opened; the history
+  lists only finished pictures, and an entry never changes. So changes make new items: Redo
+  and Polish always did, and `/stickers/{id}/border` returns the drawing's other version
+  (linked by `drawing`), making it once. Framed photos keep their photo (`source.jpg`), face
+  and framing (`edit`) so `/api/photo/from-item` can open them again.
 - **Stickers** follow WhatsApp's rules: 512×512, under 100 KB, 16 px margin, transparent
   (`sticker.compose`, `sticker.to_webp`). Finished stickers never expire (`store.expired`).
 - **Cut-out models run on the CPU with onnxruntime**, no PyTorch: ISNet anime

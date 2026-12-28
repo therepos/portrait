@@ -11,7 +11,7 @@ import uuid
 import zipfile
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, astuple, dataclass
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -268,6 +268,15 @@ def item_thumb(request: Request, item_id: str):
     raise HTTPException(404, "No picture yet.")
 
 
+@app.get("/api/items/{item_id}/source")
+def item_source(request: Request, item_id: str):
+    """The picture a restore or sticker is made from, at full size (shown while it is being made)."""
+    item = _item(request, item_id)
+    if not store.path(item, "source.png").exists():
+        raise HTTPException(404, "No picture.")
+    return FileResponse(store.path(item, "source.png"), headers={"Cache-Control": "private, max-age=3600"})
+
+
 def _stem(item):
     return re.sub(r"[^\w-]+", "-", (item.get("name") or item["kind"]).rsplit(".", 1)[0]).strip("-") or item["kind"]
 
@@ -417,9 +426,9 @@ def _get(photo_id):
     return _photos[photo_id]
 
 
-def _session(im, name):
+def _session(im, name, face=None):
     try:
-        face = card.find_face(im)
+        face = face or card.find_face(im)
     except card.NoFaceError as e:
         raise HTTPException(422, str(e))
     photo_id = uuid.uuid4().hex
@@ -437,7 +446,14 @@ async def upload(photo: UploadFile = File(...)):
 
 @app.post("/api/photo/from-item")
 async def photo_from_item(request: Request, item: str = Form(...)):
+    """Open a finished restore, or a framed photo with the framing it was made with ("edit")."""
     it = _item(request, item)
+    if it["kind"] == "card":
+        if not it.get("edit"):
+            raise HTTPException(409, "This one was made before framed photos could be opened again. Pick its photo instead.")
+        im = await run_in_threadpool(store.get_image, it, "source.jpg")
+        opened = await run_in_threadpool(_session, im, it["photo"], card.Face(*it["face"]))
+        return {**opened, "edit": it["edit"]}
     if it["kind"] != "restore" or it["state"] != "done":
         raise HTTPException(409, "That restore isn't finished.")
     im = await run_in_threadpool(store.get_image, it, "result.png")
@@ -495,9 +511,14 @@ def _file_stem(f: Frame):
     return f"{stem}-framed"
 
 
-async def _keep_card(request, png, stem):
-    item = store.create(_owner(request), "card", publish=False, name=f"{stem}.png")
+async def _keep_card(request, png, stem, f: Frame):
+    """Add it to the history, with its photo and framing so it can be opened and changed later."""
+    entry = _get(f.id)
+    edit = {k: v for k, v in asdict(f).items() if k != "id"}
+    item = store.create(_owner(request), "card", publish=False, name=f"{stem}.png", edit=edit,
+                        photo=entry["name"], face=[float(v) for v in astuple(entry["face"])])
     store.put_bytes(item, "card.png", png)
+    await run_in_threadpool(lambda: entry["photo"].convert("RGB").save(store.path(item, "source.jpg"), "JPEG", quality=95))
     await run_in_threadpool(store.put_thumb, item, card.Image.open(store.path(item, "card.png")))
     store.save(item)
     return item
@@ -507,7 +528,7 @@ async def _keep_card(request, png, stem):
 async def keep_card(request: Request, f: Frame = Depends(frame_form)):
     """Render the picture, add it to the history and return its download link."""
     im, _, _, _ = await run_in_threadpool(_render, f)
-    item = await _keep_card(request, card.to_png(im), _file_stem(f))
+    item = await _keep_card(request, card.to_png(im), _file_stem(f), f)
     return {"item": item["id"], "download": f"api/items/{item['id']}/file"}
 
 
@@ -525,7 +546,7 @@ async def save(request: Request, f: Frame = Depends(frame_form)):
         out.write_bytes(png)
     except OSError:
         raise HTTPException(500, f"Cannot write to the save folder ({SAVE_DIR}). Check it exists and is writable by user 1000.")
-    await _keep_card(request, png, stem)
+    await _keep_card(request, png, stem, f)
     return {"saved": out.name}
 
 
@@ -642,17 +663,37 @@ async def sticker_polish(request: Request, item_id: str, allow_pause: bool = For
     return _public(new)
 
 
+_border_lock = asyncio.Lock()  # one at a time, so two quick presses can't make the same version twice
+
+
 @app.post("/api/stickers/{item_id}/border")
 async def sticker_border(request: Request, item_id: str, border: bool = Form(...)):
-    """Add or take off the white outline."""
+    """The same drawing with or without the white outline, as its own sticker: the one asked
+    about never changes. If that version was made before, it is returned again."""
     it = _item(request, item_id)
     if it["kind"] != "sticker" or it["state"] != "done" or not store.path(it, "cut.png").exists():
         raise HTTPException(409, "That sticker isn't finished.")
-    it["border"] = border
+    if it.get("border", True) == border:
+        return _public(it)
+    async with _border_lock:
+        return _public(await _other_border(request, it, border))
+
+
+async def _other_border(request, it, border):
+    drawing = it.get("drawing", it["id"])  # shared by the versions of one drawing
+    for other in _done_stickers(request):
+        if other.get("drawing", other["id"]) == drawing and other.get("border", True) == border:
+            return other
+    fields = {k: v for k, v in it.items() if k not in ("id", "owner", "kind", "created")}
+    new = store.create(_owner(request), "sticker", publish=False, **{**fields, "border": border, "drawing": drawing})
+    store.path(new, "source.png").parent.mkdir(parents=True, exist_ok=True)
+    for name in ("source.png", "source_thumb.jpg"):
+        if store.path(it, name).exists():
+            await run_in_threadpool(shutil.copyfile, store.path(it, name), store.path(new, name))
     cut = await run_in_threadpool(lambda: card.Image.open(store.path(it, "cut.png")).convert("RGBA"))
-    await run_in_threadpool(jobs.finish_sticker, it, cut)
-    store.save(it)
-    return _public(it)
+    await run_in_threadpool(jobs.finish_sticker, new, cut)
+    store.save(new)
+    return new
 
 
 def _done_stickers(request):

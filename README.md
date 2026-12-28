@@ -50,13 +50,21 @@ docker compose pull && docker compose up -d
 
 ## Using it
 
-**Restore tab:** drop or pick photos. They wait in the list until you press **Restore**
-on one or **Restore all**, so a wrong photo can be taken off with **Remove** first. If the
-workflow has a fast mode (see below), pick **Fast** or **Best quality** before starting;
-the choice is remembered. Each photo is then restored by AI in the background, one at a
-time, with a progress bar and time left. Leave the page and come back; the queue keeps
-running. Finished photos can be downloaded or opened with **Frame**. To try
-another model, pick it at the top and press **Redo** (the first result stays).
+Each tab has its form on the left and a preview on the right, with a history below. The
+buttons for a picture are icons, the same in the preview and in the history; hold the
+pointer over one to see what it does.
+
+**Restore tab:** choose photos, or drop them on the page. They wait in the preview (arrows
+go between them) until you press **Restore**, so a wrong photo can be removed first; with
+several waiting, one can also be started by itself. If there is more than one **Model** to
+pick from (see below), choose before starting; the choice is remembered. Each photo is then
+restored by AI in the background, one at a time, with a progress bar and time left. Leave
+the page and come back; the queue keeps running. A finished photo can be downloaded, framed,
+made into a sticker, or done again with **Redo**, which uses the chosen model.
+
+**History:** finished pictures are listed under each tab and never change. Click one to open
+it in the preview: **Redo** and **Outline** add a new version beside it, and a framed photo
+opens with its layout, caption and framing, ready to change and download again.
 
 **Frame tab:**
 
@@ -99,7 +107,7 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      where the cut-out model keeps a patch of it (say, between a tail and a body).
 2. **Model** (only for AI stickers, when there is more than one to pick from) works as on the
    Restore tab.
-3. **White outline** adds the usual sticker border (switch it per sticker later with **Outline**).
+3. **White outline** adds the usual sticker border (**Outline** on a sticker makes the other version).
 4. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same
    style or polish), or deleted. **Download all (.zip)** and **Save all to folder** (into
    `stickers/` in `SAVE_DIR`, skipping ones already there) keep a backup.
@@ -110,9 +118,8 @@ asks. A restored photo can be sent here with **Sticker**.
 
 Stickers are kept until you delete them; `RETENTION_DAYS` does not apply to them.
 
-**History:** each tab lists its own: restored photos (Download, Frame, Sticker, Redo, Delete)
-and framed photos (Download, Delete). Each browser only sees its own (a random id in a cookie). Items are deleted after
-`RETENTION_DAYS` (default 7). Mount `/data` to keep them across container updates.
+**Kept for:** restored and framed photos are deleted after `RETENTION_DAYS` (default 7). With
+sign-in off, each browser only sees its own (a random id in a cookie). Mount `/data` to keep them across container updates.
 
 ## Sign in
 

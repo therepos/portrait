@@ -153,14 +153,21 @@ def test_cut_out_sticker_end_to_end(client):
     f = client.get(f"/api/items/{done['id']}/file")
     assert f.headers["content-type"] == "image/webp" and Image.open(io.BytesIO(f.content)).size == (512, 512)
 
-    # outline off and on again, from the kept cut-out
-    r = client.post(f"/api/stickers/{done['id']}/border", data={"border": "false"})
-    assert r.json()["border"] is False
-    corner_free = Image.open(io.BytesIO(client.get(f"/api/items/{done['id']}/file").content))
-    assert corner_free.mode == "RGBA"
+    # without the outline is a sticker of its own; the first one stays as it was
+    def border(item_id, on):
+        return client.post(f"/api/stickers/{item_id}/border", data={"border": str(on).lower()}).json()
+    plain = border(done["id"], False)
+    assert plain["border"] is False and plain["id"] != done["id"] and plain["state"] == "done"
+    assert client.get(f"/api/items/{done['id']}/file").content == f.content
+    without = client.get(f"/api/items/{plain['id']}/file").content
+    assert without != f.content and Image.open(io.BytesIO(without)).mode == "RGBA"
+    assert client.get(f"/api/items/{plain['id']}/source").status_code == 200
+    # switching back and forth goes between the two instead of making more
+    assert border(plain["id"], True)["id"] == done["id"] and border(done["id"], False)["id"] == plain["id"]
+    assert border(done["id"], True)["id"] == done["id"]
 
     z = zipfile.ZipFile(io.BytesIO(client.get("/api/stickers.zip").content))
-    assert len(z.namelist()) == 1 and z.namelist()[0].endswith(".webp")
+    assert len(z.namelist()) == 2 and z.namelist()[0].endswith(".webp")
 
 
 def test_cartoon_needs_ai_and_a_face(client, monkeypatch):
