@@ -20,6 +20,8 @@ from PIL import Image
 API = (os.environ.get("OPENROUTER_URL") or "https://openrouter.ai/api/v1").rstrip("/")
 # Nano Banana Pro: keeps faces and details faithful when editing, and takes any photo shape
 DEFAULT_MODEL = os.environ.get("OPENROUTER_MODEL") or "google/gemini-3-pro-image"
+# shown until the model list has been read, e.g. right after a restart
+KNOWN_NAMES = {"google/gemini-3-pro-image": "Nano Banana Pro (Gemini 3 Pro Image)"}
 TIMEOUT = float(os.environ.get("OPENROUTER_TIMEOUT", "300"))
 MODEL_ID = re.compile(r"^[\w.\-]+/[\w.:\-]+$")
 KEY = re.compile(r"^[\x21-\x7e]{20,200}$")
@@ -240,7 +242,7 @@ def cached_name(model, fallback=""):
     for m in _models["list"] or ():
         if m["id"] == model:
             return m["name"]
-    return fallback or model
+    return fallback or KNOWN_NAMES.get(model, model)
 
 
 async def model_info(model, key=None):
