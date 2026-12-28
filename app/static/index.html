@@ -509,11 +509,11 @@ async function restoreFiles(files) {
   rStatus(added === 1 ? "Added below. Press Restore to start it, or Remove if it's the wrong photo." :
           added + " photos added below. Press Restore all to start, or remove any you don't want.");
 }
-async function startRestores(ids, quality) {
+async function startRestores(ids) {
   // ids: the items to start, or [] for every waiting photo
   const f = new FormData();
   f.append("ids", ids.join(","));
-  f.append("quality", quality === undefined ? chosenQuality("restoreQuality") : quality);
+  f.append("quality", chosenQuality("restoreQuality"));
   const r = await postWithPause("api/restores/start", f);
   if (r.cancelled) return rStatus("Not started.");
   if (r.error) return rStatus(r.error, true);
@@ -607,10 +607,8 @@ function renderList(boxId, emptyId, list) {
         add("Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
         if (it.kind === "restore") add("Frame Photo", () => framePhoto(it.id));
         if (it.kind === "restore" && config.can_cutout) add("Make Sticker", () => stickerFromRestore(it));
-        if (it.kind === "restore" && it.quality === "fast" && config.quality && config.can_local)
-          add("Redo with " + qualityWord("best"), () => startRestores([it.id], "best"));
-        if (it.kind === "restore" && it.quality !== "openrouter" && config.openrouter && config.openrouter.saved)
-          add("Redo with OpenRouter", () => startRestores([it.id], "openrouter"));
+        // the model picked at the top of the tab, as for Restore; the first result stays
+        if (it.kind === "restore" && config.can_restore) add("Redo", () => startRestores([it.id]));
       }
       if (it.kind === "restore" && (it.state === "error" || it.state === "cancelled") && config.can_restore)
         add("Try again", () => startRestores([it.id]), true);

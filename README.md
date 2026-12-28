@@ -55,8 +55,8 @@ on one or **Restore all**, so a wrong photo can be taken off with **Remove** fir
 workflow has a fast mode (see below), pick **Fast** or **Best quality** before starting;
 the choice is remembered. Each photo is then restored by AI in the background, one at a
 time, with a progress bar and time left. Leave the page and come back; the queue keeps
-running. Finished photos can be downloaded or opened with **Frame Photo**, and a Fast one
-can be done again with **Redo in Best quality** (the first result stays).
+running. Finished photos can be downloaded or opened with **Frame Photo**. To try
+another model, pick it at the top and press **Redo** (the first result stays).
 
 **Frame tab:**
 
