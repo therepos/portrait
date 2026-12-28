@@ -28,7 +28,7 @@
   .tabs [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--text); }
   .tabpanel { display: grid; gap: 16px; }
   .editor { display: grid; gap: 16px; }
-  @media (min-width: 760px) { .editor { grid-template-columns: 340px 1fr; align-items: start; } }
+  @media (min-width: 760px) { .editor { grid-template-columns: 340px 1fr; } }
   h1 { font-size: 20px; margin: 0 0 4px; }
   h2 { font-size: 16px; margin: 0; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
@@ -55,6 +55,13 @@
   .small { padding: 6px 10px; font-size: 14px; }
   .preview { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
              display: grid; place-items: center; min-height: 320px; }
+  /* wide screens: the preview is as tall as the form, and the picture shrinks to fit it */
+  @media (min-width: 760px) {
+    .editor { align-items: stretch; }
+    .editor .panel { align-content: start; }
+    .editor .preview { container-type: size; min-height: 560px; }
+    .editor .preview .stage img, .editor .preview .look img { max-height: calc(100cqh - 40px); }
+  }
   .stage { position: relative; overflow: hidden; border-radius: 4px; box-shadow: 0 1px 8px rgba(0,0,0,.15);
            touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
   .stage.dragging { cursor: grabbing; }
@@ -111,7 +118,7 @@
   .withbutton button { font-size: 14px; }  /* as tall as the drop-down beside it */
   .look { position: relative; }
   .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
-  .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
+  .look img.sticker { width: min(512px, 100cqh - 60px); aspect-ratio: 1; object-fit: contain;
                       background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
   .look img.making { opacity: .6; }
   .look button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0;
@@ -138,8 +145,7 @@
     <section class="panel">
       <div>
         <h1>Restore photos</h1>
-        <p class="muted">Sharpens blurry or small photos with AI. Add photos, check they are the right ones, then
-          press <b>Restore</b>. You can leave this page while it works.</p>
+        <p class="muted">Sharpen blurry photos with AI. Add photos, then press <b>Restore</b>.</p>
       </div>
       <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server. If you have an OpenRouter
         account, you can add its API key in <a href="#" data-settings>Settings</a> to restore with a paid online model.</p>
@@ -171,7 +177,7 @@
       <section class="panel">
         <div>
           <h1>Frame a photo</h1>
-          <p class="muted">Pick a photo and a layout, then move and zoom until it looks right. Add a caption if you like.</p>
+          <p class="muted">Pick a layout. Zoom to fit. Caption if you like.</p>
         </div>
         <label>Photo
           <input id="photo" type="file" accept="image/*">
@@ -223,7 +229,7 @@
         <div id="placeholder" class="placeholder">Your picture appears here.</div>
         <div>
           <div id="stage" class="stage" hidden><img id="card" alt="Preview" draggable="false"></div>
-          <p id="hint" class="hint" hidden>Drag the photo to move it. Scroll or pinch to zoom.</p>
+          <p id="hint" class="hint" hidden>Drag to move. Scroll or pinch to zoom.</p>
         </div>
       </section>
     </div>
@@ -242,8 +248,7 @@
     <section class="panel">
       <div>
         <h1>Make stickers</h1>
-        <p class="muted">Stickers are 512×512 with a see-through background, ready for WhatsApp: download one,
-          then in WhatsApp open the sticker tray, tap <b>Create</b> and pick it.</p>
+        <p class="muted">Pick a picture. Make a sticker. In WhatsApp, tap <b>Create</b> to add it.</p>
       </div>
       <p id="stickerOff" class="muted" hidden>Stickers are not set up on this server.</p>
       <div id="stickerForm" class="sub" style="border:0;padding:0">
@@ -365,9 +370,7 @@
     </section>
     <section class="section">
     <h3>OpenRouter</h3>
-    <p class="muted" style="margin:0">Restore photos and make stickers with a paid online model, using your own
-      OpenRouter account. Each picture you send this way goes to OpenRouter and the company that runs the model,
-      and OpenRouter charges your account for it.</p>
+    <p class="muted" style="margin:0">Use a paid online model. Pictures go to OpenRouter and the model's maker; your account pays.</p>
     <p id="orKeyState" class="muted" style="margin:0"></p>
     <label>API key
       <input id="orKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>
@@ -377,7 +380,7 @@
     </div>
     <label>Model
       <select id="orModel"></select></label>
-    <p class="muted" style="margin:0">Most used first, by OpenRouter's own count. Open models have public weights.</p>
+    <p class="muted" style="margin:0">Most used first. Open models have public weights.</p>
     <div id="orOther" class="row" hidden>
       <input id="orModelOther" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="company/model"
              style="width:auto">
