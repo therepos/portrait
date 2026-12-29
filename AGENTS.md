@@ -37,7 +37,8 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 5. **Optional features stay optional.** Without ComfyUI the Restore tab says it isn't set
    up; without the GPU helper nothing is paused; without `SAVE_DIR` there is no Save button.
 6. **Per-user data stays per user.** History and settings belong to the signed-in account
-   (or the browser when sign-in is off) and are deleted after `RETENTION_DAYS`.
+   (or the browser when sign-in is off). History is deleted after the time its owner picked
+   in Settings (`keep_days`), or `RETENTION_DAYS` until they pick.
 
 ## Where things live
 
@@ -113,6 +114,9 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   height, per layout; custom sizes interpolate from their shape (`card.custom`).
 - A restore takes about 5 minutes on an RTX 4000 SFF in Best quality (40 steps); Fast
   (4 steps) is much quicker but can be a little soft.
+- **How long history is kept** (`store.keep_days`, `/api/history/keep`) has its own address,
+  not `/api/settings`: a page saves all its settings at once, so an old open page could
+  bring back a shorter time and delete pictures. If the choice can't be read, nothing is deleted.
 - **Settings is a screen of its own** at `#settings` (`showScreen` in `index.html`), so Back
   leaves it and a reload stays on it. Only the question before pausing another program is a
   popup.

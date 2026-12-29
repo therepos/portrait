@@ -2,7 +2,8 @@
 
 Each item is a folder DATA_DIR/items/<id>/ holding item.json and its images.
 Items belong to the browser that made them (a random id in a cookie) and are
-deleted after RETENTION_DAYS (finished stickers are kept until deleted).
+deleted after the time their owner chose in Settings, or RETENTION_DAYS (finished
+stickers are kept until deleted).
 """
 import copy
 import json
@@ -15,7 +16,8 @@ from pathlib import Path
 from PIL import Image
 
 DATA_DIR = Path(os.environ.get("DATA_DIR") or "/tmp/portrait-data")
-RETENTION_DAYS = float(os.environ.get("RETENTION_DAYS", "7"))
+RETENTION_DAYS = float(os.environ.get("RETENTION_DAYS", "7"))  # until a person picks their own
+KEEP_DAYS = (1, 7, 30, 90, 365, 0)  # the choices; 0 keeps pictures until they are deleted by hand
 ITEMS = DATA_DIR / "items"
 THUMB = 360  # longest side of history thumbnails
 
@@ -111,12 +113,34 @@ def delete(item_id):
     shutil.rmtree(_dir(item_id), ignore_errors=True)
 
 
+def keep_days(owner):
+    """Days this owner's pictures are kept, or None to keep them until deleted."""
+    try:
+        days = json.loads((DATA_DIR / "settings" / f"{owner}.json").read_text()).get("keep_days")
+    except FileNotFoundError:
+        days = None
+    except (OSError, ValueError):
+        return None  # the choice can't be read now: better to keep too long than to delete
+    return RETENTION_DAYS if days is None else days or None
+
+
+def _older(item, days):
+    """Finished or never started, and older than that. Finished stickers are kept until
+    deleted: they are a collection, not a to-do list."""
+    return (days is not None and item["created"] < time.time() - days * 86400
+            and (item["state"] in FINAL or item["state"] == WAITING)
+            and not (item["kind"] == "sticker" and item["state"] == "done"))
+
+
 def expired():
-    """Finished or never started items older than the retention period. Finished
-    stickers are kept until deleted: they are a collection, not a to-do list."""
-    cutoff = time.time() - RETENTION_DAYS * 86400
-    return [i for i in all_items() if i["created"] < cutoff and (i["state"] in FINAL or i["state"] == WAITING)
-            and not (i["kind"] == "sticker" and i["state"] == "done")]
+    """Items kept longer than their owner wants."""
+    items = all_items()
+    days = {owner: keep_days(owner) for owner in {i["owner"] for i in items}}
+    return [i for i in items if _older(i, days[i["owner"]])]
+
+
+def older_than(owner, days):
+    return [i for i in for_owner(owner) if _older(i, days)]
 
 
 def orphans(min_age=86400):
@@ -172,7 +196,8 @@ DEFAULT_SETTINGS = {"layout": "card", "caption": True, "font": "builtin", "custo
                     "sticker_styles": STICKER_STYLES, "sticker_style": 0, "sticker_border": True,
                     "sticker_polish": True, "polish_prompt": POLISH,
                     "restore_quality": "", "sticker_quality": "",
-                    "openrouter_model": "", "openrouter_model_name": ""}
+                    "openrouter_model": "", "openrouter_model_name": "",
+                    "keep_days": None}  # one of KEEP_DAYS, or None for RETENTION_DAYS
 
 
 def get_settings(owner):

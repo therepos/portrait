@@ -209,6 +209,15 @@
       </div>
       <p id="orStatus" class="status" role="status"></p>
     </form>
+    <section class="panel">
+      <div>
+        <h1>History</h1>
+        <p class="muted">Restored and framed photos. Stickers stay until you delete them.</p>
+      </div>
+      <label>Keep photos
+        <select id="keepDays"></select></label>
+      <p id="keepStatus" class="status" role="status"></p>
+    </section>
     </div>
   </div>
 
@@ -904,7 +913,7 @@ async function refresh() {
     if (!res.ok) return;
     const data = await res.json();
     items = data.items;
-    document.querySelectorAll(".retention").forEach((el) => { el.textContent = "Kept for " + data.retention_days + " days"; });
+    document.querySelectorAll(".retention").forEach((el) => { el.textContent = data.keep_days ? "Kept for " + daysText(data.keep_days) : "Kept until you delete them"; });
     const of = (kind) => items.filter((i) => i.kind === kind);
     renderList("restore", of("restore"), "item");
     renderList("card", of("card"), "item");
@@ -1477,6 +1486,41 @@ function fillOpenRouter() {
   sel.value = o.model;
   $("orOther").hidden = true;
 }
+// ---- settings: how long pictures are kept ----
+const daysText = (n) => n === 365 ? "1 year" : n + (n === 1 ? " day" : " days");
+const keepStatus = (m, e) => setStatus($("keepStatus"), m, e);
+function fillKeep(keep) {
+  $("keepDays").replaceChildren(...keep.choices.map((d) => new Option(d ? daysText(d) : "Until I delete them", d)));
+  $("keepDays").value = $("keepDays").dataset.now = keep.days;
+}
+async function loadKeep() {
+  keepStatus("");
+  try {
+    const res = await fetch("api/history/keep");
+    if (res.ok) fillKeep(await res.json());
+  } catch {}
+}
+$("keepDays").addEventListener("change", async () => {
+  const sel = $("keepDays"), days = Number(sel.value);
+  const send = (ok) => fetch("api/history/keep", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                                   body: JSON.stringify({ days, delete: ok }) });
+  const back = (msg, err) => { sel.value = sel.dataset.now; keepStatus(msg, err); };
+  sel.disabled = true;
+  try {
+    let res = await send(false);
+    if (res.status === 409) {
+      const { count } = await res.json();
+      if (!confirm((count === 1 ? "1 picture is" : count + " pictures are") + " older than " + daysText(days) + ". Delete " +
+                   (count === 1 ? "it" : "them") + " now?")) return back("Nothing changed.");
+      res = await send(true);
+    }
+    if (!res.ok) return back(await errorText(res), true);
+    fillKeep(await res.json());
+    keepStatus("Saved.");
+    refresh();
+  } catch { back("Couldn't reach the server. Try again.", true); }
+  finally { sel.disabled = false; }
+});
 // ---- settings: the sign-in password ----
 const pwStatus = (m, e) => setStatus($("pwStatus"), m, e);
 function fillAccount() {
@@ -1509,6 +1553,7 @@ async function loadSettings() {
   orStatus(""); $("orKey").value = "";
   pwStatus(""); fillAccount();
   fillOpenRouter();
+  loadKeep();
   try {
     const res = await fetch("api/openrouter");
     if (!res.ok) return;

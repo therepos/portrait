@@ -120,9 +120,11 @@ To add one in WhatsApp: open the sticker tray in a chat, tap **Create** and pick
 downloaded file. Stickers are 512×512, under 100 KB, with a 16 px margin, as WhatsApp
 asks. A restored photo can be sent here with **Sticker**.
 
-Stickers are kept until you delete them; `RETENTION_DAYS` does not apply to them.
+Stickers are kept until you delete them, whatever the time picked in Settings.
 
-**Kept for:** restored and framed photos are deleted after `RETENTION_DAYS` (default 7). With
+**Kept for:** restored and framed photos are deleted after 7 days. Each person can pick another
+time, or keep them until deleted, in **Settings > History**. Picking a shorter time asks before it
+deletes anything. `RETENTION_DAYS` sets the time for people who haven't picked one. With
 sign-in off, each browser only sees its own (a random id in a cookie). Mount `/data` to keep them across container updates.
 
 ## Sign in
@@ -166,7 +168,7 @@ card); custom sizes are interpolated from their shape.
 |---|---|---|
 | `SAVE_DIR` | unset | Folder inside the container for **Save to folder** |
 | `DATA_DIR` | `/data` | History and restore queue; mount it to keep them across updates |
-| `RETENTION_DAYS` | `7` | History items are deleted after this many days (stickers are kept) |
+| `RETENTION_DAYS` | `7` | Days history is kept for people who haven't picked their own time in Settings (stickers are kept) |
 | `AUTH_USERNAME`, `AUTH_PASSWORD` | unset | The sign-in (see below). Without them the app only shows a setup notice |
 | `ALLOW_NO_LOGIN` | `false` | `true` runs the app with no sign-in, open to anyone who can reach it |
 | `MAX_QUEUED` | `5` | Unfinished restores and stickers one person may have at once |
