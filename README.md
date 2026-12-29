@@ -137,7 +137,7 @@ example as a Portainer stack variable:
       AUTH_PASSWORD: ${PORTRAIT_PASSWORD:?set it in the stack}
 ```
 
-Once signed in, **Settings > Account > Change password** sets a new password from the
+Once signed in, **Settings > Account** sets a new password from the
 page. It is kept as a salted scrypt hash in `DATA_DIR/password` (mode 600) and from then on
 replaces `AUTH_PASSWORD`; it signs out every other browser.
 
@@ -234,7 +234,7 @@ card, ComfyUI reports out of memory and the app shows that.
 Anyone signed in can restore photos and make AI stickers with a paid online model through
 their own [OpenRouter](https://openrouter.ai) account, with or without ComfyUI:
 
-1. **Settings** (top right) > paste an OpenRouter API key > **Save key**. The app checks it
+1. **Settings** (top right) > paste an OpenRouter API key and press ✓. The app checks it
    with OpenRouter first. It is saved for that account (or browser, without sign-in) and
    kept across restarts and updates.
 2. Pick a **Model** there. The list holds OpenRouter's image models that can edit a

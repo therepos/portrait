@@ -30,6 +30,9 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 3. **Nothing is lost silently.** Restores survive page reloads and restarts; a paused
    service is always started again (on finish, failure, timeout, shutdown or lease expiry).
 4. **Plain words in the interface.** Short labels, no jargon, errors that say what to do.
+   Descriptions are a few short sentences that say only what the person needs ("Most used
+   first. Open models have public weights."). No semicolons or dashes, and nothing the
+   screen already shows.
 5. **Optional features stay optional.** Without ComfyUI the Restore tab says it isn't set
    up; without the GPU helper nothing is paused; without `SAVE_DIR` there is no Save button.
 6. **Per-user data stays per user.** History and settings belong to the signed-in account
@@ -109,6 +112,9 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   height, per layout; custom sizes interpolate from their shape (`card.custom`).
 - A restore takes about 5 minutes on an RTX 4000 SFF in Best quality (40 steps); Fast
   (4 steps) is much quicker but can be a little soft.
+- **Settings is a screen of its own** at `#settings` (`showScreen` in `index.html`), so Back
+  leaves it and a reload stays on it. Only the question before pausing another program is a
+  popup.
 - **Preview and history** (`makeLook`, `renderList` in `index.html`): the preview shows
   only the picture; its buttons, progress and arrows are in the form, as icons (`ICONS`,
   `data-icon`), and both columns are the same size on every tab. The
