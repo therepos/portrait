@@ -72,6 +72,7 @@
     .editor .panel { align-content: start; }
     .editor .preview { container-type: size; min-height: 740px; }  /* every tab as large as Frame with its caption */
     .editor .preview .stage img { max-height: 100cqh; }
+    .editor .preview .look { height: 100cqh; }
     .editor .preview .look img { max-height: 100cqh; }
   }
   .stage { position: relative; overflow: hidden; border-radius: 4px; box-shadow: 0 1px 8px rgba(0,0,0,.15);
@@ -86,7 +87,6 @@
     .placeholder { padding: 16px 12px; }
   }
   .placeholder { color: var(--muted); text-align: center; padding: 40px 12px; }
-  .preview.over { outline: 2px dashed var(--text); outline-offset: -8px; }
   .status { font-size: 14px; color: var(--muted); min-height: 1.4em; margin: 0; }
   .status.error { color: var(--error); }
   .muted { color: var(--muted); font-size: 13px; margin: 0; }
@@ -135,13 +135,19 @@
   #stickerList .thumb img { object-fit: contain; }
   .withbutton { flex-wrap: nowrap; align-items: end; }
   .withbutton button { font-size: 14px; }  /* as tall as the drop-down beside it */
-  .look { position: relative; }
-  .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
+  .look { position: relative; width: 100%; display: grid; align-content: center; overflow: hidden; border-radius: 4px;
+          cursor: zoom-in; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .look[hidden] { display: none; }
+  .look.zoomed { cursor: grab; touch-action: none; }
+  .look.dragging { cursor: grabbing; }
+  .look img { transform-origin: 0 0; display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
   .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
                       background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
   .look img.making { opacity: .6; }
   .picked { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); font-size: 14px; color: var(--muted); }
   .picked .row { flex-wrap: nowrap; }
+  .drop { border: 1px dashed var(--line); border-radius: 10px; padding: 6px; }  /* the only place that takes a dropped picture */
+  .drop.over { border-color: var(--text); background: var(--bg); }
   .picked .row span { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .panel .icon { width: 42px; height: 41px; }  /* as tall as the drop-downs */
   .panel .icon svg { width: 20px; height: 20px; }
@@ -215,9 +221,9 @@
       </div>
       <p id="restoreOff" class="muted" hidden>AI is not set up on this server. Add an OpenRouter key in
         <a href="#settings">Settings</a> to use a paid online model.</p>
-      <div id="restorePick" class="picked">Photos
-          <div class="row"><button type="button" id="restorePickChoose" class="icon" data-icon="Choose" title="Choose photos"></button><span id="restorePickName">None chosen</span></div></div>
-      <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
+      <div id="restorePick" class="picked">Photo
+          <div class="row drop"><button type="button" id="restorePickChoose" class="icon" data-icon="Choose" title="Choose a photo"></button><span id="restorePickName">Choose or drop here</span></div></div>
+      <input id="restoreFiles" type="file" accept="image/*" hidden>
       <label id="restoreQualityBox" hidden>Model
         <select id="restoreQuality"></select>
         <span id="restoreQualityNote" class="muted" hidden></span>
@@ -228,12 +234,12 @@
       </div>
       <div id="restoreBar" class="bar" hidden><div></div></div>
       <p id="restoreNote" class="muted" hidden></p>
-      <div id="restoreMain" class="row"><button type="button" id="restoreAll" class="icon primary" data-icon="Start" title="Restore" disabled></button><button type="button" id="restoreDownload" class="icon primary" data-icon="Download" title="Download" hidden></button><button type="button" id="restoreRedo" class="icon" data-icon="Redo" title="Redo with the chosen model" hidden></button><button type="button" id="restoreOne" class="icon" data-icon="One" title="Restore only this one" hidden></button><button type="button" id="restoreFrame" class="icon" data-icon="Frame" title="Frame this photo" hidden></button><button type="button" id="restoreSticker" class="icon" data-icon="Sticker" title="Make a sticker" hidden></button><button type="button" id="restoreRemove" class="icon" data-icon="Delete" title="Remove" hidden></button><button type="button" id="restoreCancel" class="icon" data-icon="Cancel" title="Cancel" hidden></button></div>
+      <div id="restoreMain" class="row"><button type="button" id="restoreStart" class="icon primary" data-icon="Start" title="Restore" disabled></button><button type="button" id="restoreDownload" class="icon primary" data-icon="Download" title="Download" hidden></button><button type="button" id="restoreRedo" class="icon" data-icon="Redo" title="Redo with the chosen model" hidden></button><button type="button" id="restoreFrame" class="icon" data-icon="Frame" title="Frame this photo" hidden></button><button type="button" id="restoreSticker" class="icon" data-icon="Sticker" title="Make a sticker" hidden></button><button type="button" id="restoreRemove" class="icon" data-icon="Delete" title="Remove" hidden></button><button type="button" id="restoreCancel" class="icon" data-icon="Cancel" title="Cancel" hidden></button></div>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
     <section id="restorePreview" class="preview" aria-label="Preview">
-      <div id="restorePlaceholder" class="placeholder idle">Your photo appears here. You can also drop photos here.</div>
-      <div id="restoreLook" class="look" hidden><img id="restoreImg" alt="Preview"></div>
+      <div id="restorePlaceholder" class="placeholder idle">Your photo appears here.</div>
+      <div id="restoreLook" class="look" hidden><img id="restoreImg" alt="Preview" title="Click to zoom" draggable="false"></div>
     </section>
     </div>
     <section class="history" aria-label="Restored photos">
@@ -254,7 +260,7 @@
           <p class="muted">Pick a layout. Zoom to fit. Caption if you like.</p>
         </div>
         <div id="photoPick" class="picked">Photo
-          <div class="row"><button type="button" id="photoPickChoose" class="icon" data-icon="Choose" title="Choose a photo"></button><span id="photoPickName">None chosen</span></div></div>
+          <div class="row drop"><button type="button" id="photoPickChoose" class="icon" data-icon="Choose" title="Choose a photo"></button><span id="photoPickName">Choose or drop here</span></div></div>
         <input id="photo" type="file" accept="image/*" hidden>
         <label>Layout
           <select id="layout"></select>
@@ -325,7 +331,7 @@
       <p id="stickerOff" class="muted" hidden>Stickers are not set up on this server.</p>
       <div id="stickerForm" class="sub" style="border:0;padding:0">
         <div id="stickerPick" class="picked">Picture
-          <div class="row"><button type="button" id="stickerPickChoose" class="icon" data-icon="Choose" title="Choose a picture"></button><span id="stickerPickName">None chosen</span></div></div>
+          <div class="row drop"><button type="button" id="stickerPickChoose" class="icon" data-icon="Choose" title="Choose a picture"></button><span id="stickerPickName">Choose or drop here</span></div></div>
         <input id="stickerPhoto" type="file" accept="image/*" hidden>
         <label>Picture type
           <select id="stickerMode">
@@ -390,7 +396,7 @@
     </section>
     <section id="stickerPreview" class="preview" aria-label="Preview">
       <div id="stickerPlaceholder" class="placeholder idle">Your picture appears here.</div>
-      <div id="stickerLook" class="look" hidden><img id="stickerImg" alt="Preview"></div>
+      <div id="stickerLook" class="look" hidden><img id="stickerImg" alt="Preview" title="Click to zoom" draggable="false"></div>
     </section>
     </div>
     <section class="history" aria-label="Your stickers">
@@ -565,45 +571,57 @@ rememberQuality("stickerQuality", "sticker_quality");
 // ---- restore tab ----
 const working = new Set();  // tabs whose message says work is going on; cleared once it is done
 const rStatus = (m, e) => setStatus($("restoreStatus"), m, e);
-async function restoreFiles(files) {
-  const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
-  if (!list.length) return;
-  let added = 0;
-  for (const file of list) {
-    rStatus("Uploading " + file.name + "…");
-    const f = new FormData();
-    f.append("photo", file);
-    const res = await fetch("api/restores", { method: "POST", body: f });
-    if (!res.ok) { rStatus(await errorText(res), true); return refresh(); }
-    const it = await res.json();
-    added++;
-    await refresh();
-    if (added === 1) restoreLook.show([it.id]);
-  }
-  rStatus(added === 1 ? "Added. Press play to start." : added + " photos added. Press play to start them all.");
-}
-async function startRestores(ids) {
-  // ids: the items to start, or [] for every waiting photo
+async function restoreFile(file) {
+  rStatus("Uploading…");
   const f = new FormData();
-  f.append("ids", ids.join(","));
+  f.append("photo", file);
+  const res = await fetch("api/restores", { method: "POST", body: f });
+  if (!res.ok) { rStatus(await errorText(res), true); return refresh(); }
+  const it = await res.json();
+  await refresh();
+  restoreLook.show([it.id]);
+  rStatus("Added. Press play to start.");
+}
+async function startRestore(id) {
+  const f = new FormData();
   f.append("quality", chosenQuality("restoreQuality"));
-  const r = await postWithPause("api/restores/start", f);
+  const r = await postWithPause("api/restores/" + id + "/start", f);
   if (r.cancelled) return rStatus("Not started.");
-  if (r.error) return rStatus(r.error, true);
-  const made = r.data.items.map((i) => i.id), n = made.length;
-  rStatus(n === 1 ? "Restoring. You can leave this page." : "Restoring " + n + " photos. You can leave this page.");
+  if (r.error) { rStatus(r.error, true); return refresh(); }
+  rStatus("Restoring. You can leave this page.");
   await refresh();
   working.add("restore");
-  if (ids.length) restoreLook.add(ids[0], made[0]);
-  else restoreLook.show(made, made[0]);  // the one being restored now
+  restoreLook.add(id, r.data.id);
 }
-$("restoreAll").addEventListener("click", () => startRestores([]));
-$("restoreFiles").addEventListener("change", () => { restoreFiles($("restoreFiles").files); $("restoreFiles").value = ""; });
-["dragenter", "dragover"].forEach((ev) => $("restoreTab").addEventListener(ev, (e) => {
-  e.preventDefault(); if (config.can_restore) $("restorePreview").classList.add("over");
-}));
-["dragleave", "drop"].forEach((ev) => $("restoreTab").addEventListener(ev, (e) => { e.preventDefault(); $("restorePreview").classList.remove("over"); }));
-$("restoreTab").addEventListener("drop", (e) => { if (config.can_restore) restoreFiles(e.dataTransfer.files); });
+$("restoreFiles").addEventListener("change", () => {
+  const file = $("restoreFiles").files[0];
+  $("restoreFiles").value = "";
+  if (file) restoreFile(file);
+});
+
+// ---- choosing a picture: the button, or a drop on its box and nowhere else ----
+for (const [pick, input] of [["restorePick", "restoreFiles"], ["photoPick", "photo"], ["stickerPick", "stickerPhoto"]]) {
+  const box = document.querySelector("#" + pick + " .drop"), button = $(pick + "Choose");
+  button.addEventListener("click", () => $(input).click());
+  box.addEventListener("dragleave", (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
+  box.addEventListener("dragover", () => box.classList.toggle("over", !button.disabled));
+  box.addEventListener("drop", (e) => {
+    box.classList.remove("over");
+    const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+    if (!file || button.disabled) return;
+    const one = new DataTransfer();
+    one.items.add(file);
+    $(input).files = one.files;
+    $(input).dispatchEvent(new Event("change"));
+  });
+}
+// a file dropped anywhere else does nothing; browsers would leave the page to open it
+window.addEventListener("dragover", (e) => {
+  if (![...e.dataTransfer.types].includes("Files")) return;
+  e.preventDefault();
+  if (!e.target.closest || !e.target.closest(".drop")) e.dataTransfer.dropEffect = "none";
+});
+window.addEventListener("drop", (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
 
 // ---- histories ----
 const phaseWords = { queued: "Waiting in queue", pausing: "Freeing the graphics card", loading: "Loading the AI model",
@@ -643,7 +661,6 @@ const ICONS = {
   Download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
   Delete: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5"/><path d="M14 11v5"/>',
   Start: '<path d="m7 4 13 8-13 8z"/>',
-  One: '<path d="m3 5 10 7-10 7z"/><path d="m17 8 3-2v12"/>',
   Redo: '<path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/>',
   Polish: '<path d="m11 4 1.900 5.600 5.600 1.900-5.600 1.900L11 19l-1.900-5.600-5.600-1.900 5.600-1.900z"/><path d="M19 16v5"/><path d="M16.500 18.500h5"/>',
   Frame: '<path d="M22 6H2"/><path d="M22 18H2"/><path d="M6 2v20"/><path d="M18 2v20"/>',
@@ -684,12 +701,73 @@ function fillActions(box, it) {
   });
 }
 
+// ---- zooming into the preview: click, pinch, or scroll once zoomed; drag to move ----
+function zoomable(box, img) {
+  const fingers = new Map();
+  let z = 1, x = 0, y = 0, last = null, moved = false, apart = 0;  // x, y: how far the picture is shifted
+  const real = () => img.naturalWidth / (img.offsetWidth || 1);  // the zoom that shows every pixel
+  const place = (shift, base, size, view) => size <= view ? (view - size) / 2 - base : Math.min(-base, Math.max(view - size - base, shift));
+  function draw() {
+    box.classList.toggle("zoomed", z > 1);
+    if (z === 1) { x = y = 0; img.style.transform = ""; return; }
+    x = place(x, img.offsetLeft, img.offsetWidth * z, box.clientWidth);
+    y = place(y, img.offsetTop, img.offsetHeight * z, box.clientHeight);
+    img.style.transform = "translate(" + x + "px, " + y + "px) scale(" + z + ")";
+  }
+  function zoomTo(to, at) {  // keeps the spot under the pointer where it is
+    const b = box.getBoundingClientRect(), px = at.x - b.left - img.offsetLeft, py = at.y - b.top - img.offsetTop;
+    to = Math.min(Math.max(4, real() * 2), to);
+    if (to < 1.02) to = 1;
+    x = px - (px - x) / z * to; y = py - (py - y) / z * to; z = to;
+    draw();
+  }
+  const reset = () => { z = 1; draw(); };
+  const spot = (e) => ({ x: e.clientX, y: e.clientY });
+  const middle = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) }; };
+  box.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    box.setPointerCapture(e.pointerId);
+    if (!fingers.size) moved = false;
+    fingers.set(e.pointerId, spot(e));
+    last = spot(e);
+    if (fingers.size === 2) { moved = true; last = middle(); apart = last.apart; }
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, spot(e));
+    if (fingers.size > 2) return;
+    const now = fingers.size === 2 ? middle() : spot(e);
+    if (!moved && Math.hypot(now.x - last.x, now.y - last.y) < 5) return;  // still a click
+    moved = true;
+    if (z > 1) { x += now.x - last.x; y += now.y - last.y; box.classList.add("dragging"); }
+    if (fingers.size === 2) { zoomTo(z * now.apart / (apart || 1), now); apart = now.apart; } else draw();
+    last = now;
+  });
+  const lift = (e) => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (fingers.size === 1) last = [...fingers.values()][0];
+    if (fingers.size) return;
+    box.classList.remove("dragging");
+    if (e.type === "pointerup" && !moved) zoomTo(z > 1 ? 1 : Math.max(2.5, real()), spot(e));
+  };
+  box.addEventListener("pointerup", lift);
+  box.addEventListener("pointercancel", lift);
+  box.addEventListener("wheel", (e) => {  // unzoomed, the wheel scrolls the page as usual
+    if (z === 1 && !e.ctrlKey) return;
+    e.preventDefault();
+    zoomTo(z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), spot(e));
+  }, { passive: false });
+  window.addEventListener("resize", reset);
+  return reset;
+}
+
 // ---- preview: the picture being worked on, with arrows when there are more ----
 // ids: what it holds, oldest first; everything not finished yet is always among them.
 // picked: address of a picture chosen but not used yet, which comes first.
 function makeLook(name, kind, onShow) {
   const el = (part) => $(name + part), idle = el("Placeholder").textContent;
   const look = { ids: [], cur: null, at: 0, picked: "" };
+  const unzoom = zoomable(el("Look"), el("Img"));
   look.show = (ids, cur = ids[ids.length - 1]) => { look.ids = ids; look.cur = cur; look.draw(); };
   look.add = (from, id) => look.show([...new Set([...(look.ids.includes(from) ? look.ids : [from]), id])], id);  // a new version beside the old
   look.pick = (url) => { look.picked = url; look.show([], url ? "picked" : null); };
@@ -706,6 +784,7 @@ function makeLook(name, kind, onShow) {
     const src = !entry ? "" : !it ? look.picked :
       "api/items/" + it.id + (it.state !== "done" ? "/source" : kind === "sticker" ? "/thumb" : "/file");
     if ((img.getAttribute("src") || "") !== src) {
+      unzoom();
       if (src) img.src = src; else img.removeAttribute("src");
       el("Look").hidden = !src; el("Placeholder").hidden = !!src;
       el("Placeholder").textContent = idle; el("Placeholder").classList.add("idle");
@@ -735,13 +814,12 @@ function makeLook(name, kind, onShow) {
 }
 const show = (id, on) => { $(id).hidden = !on; };
 const restoreLook = makeLook("restore", "restore", (it) => {
-  const waiting = items.filter((i) => i.kind === "restore" && i.state === WAITING).length;
+  const busy = items.some((i) => i.kind === "restore" && active(i));  // one photo at a time
   const done = !!it && it.state === "done", ended = !!it && FINAL.includes(it.state);
-  $("restorePickName").textContent = it ? it.name || "photo" : "None chosen";
-  show("restoreAll", !it || it.state === WAITING);
-  $("restoreAll").disabled = !waiting;
-  setIcon($("restoreAll"), "Start", waiting > 1 ? "Restore all " + waiting + " photos" : "Restore");
-  show("restoreOne", !!it && it.state === WAITING && waiting > 1);
+  $("restorePickName").textContent = it ? it.name || "photo" : "Choose or drop here";
+  show("restoreStart", !it || it.state === WAITING);
+  $("restoreStart").disabled = !it || busy;
+  $("restoreRedo").disabled = $("restorePickChoose").disabled = busy;
   show("restoreRemove", !!it && it.state === WAITING);
   show("restoreCancel", !!it && active(it));
   show("restoreDownload", done); show("restoreFrame", done); show("restoreSticker", done && config.can_cutout);
@@ -751,7 +829,7 @@ const stickerLook = makeLook("sticker", "sticker", (it, fresh) => {
   const done = !!it && it.state === "done", ended = !!it && FINAL.includes(it.state);
   const plain = !!it && it.mode === "cutout" && !it.polish;
   $("stickerPickName").textContent = it ? it.name || "picture" : sticker.from ? sticker.from.name || "photo" :
-    $("stickerPhoto").files.length ? $("stickerPhoto").files[0].name : "None chosen";
+    $("stickerPhoto").files.length ? $("stickerPhoto").files[0].name : "Choose or drop here";
   if (it && fresh) {  // the form shows how this one was made
     sticker.stylePicked = false;
     $("stickerMode").value = it.mode;
@@ -770,8 +848,8 @@ const stickerLook = makeLook("sticker", "sticker", (it, fresh) => {
 const download = (it) => { location.href = "api/items/" + it.id + "/file"; };
 const drop = async (it, how) => { await fetch("api/items/" + it.id + (how ? "/cancel" : ""), { method: how ? "POST" : "DELETE" }); refresh(); };
 $("restoreDownload").addEventListener("click", () => download(restoreLook.it));
-$("restoreRedo").addEventListener("click", () => startRestores([restoreLook.it.id]));
-$("restoreOne").addEventListener("click", () => startRestores([restoreLook.it.id]));
+$("restoreStart").addEventListener("click", () => startRestore(restoreLook.it.id));
+$("restoreRedo").addEventListener("click", () => startRestore(restoreLook.it.id));
 $("restoreRemove").addEventListener("click", () => drop(restoreLook.it));
 $("restoreCancel").addEventListener("click", () => drop(restoreLook.it, true));
 $("restoreFrame").addEventListener("click", () => framePhoto(restoreLook.it.id));
@@ -782,8 +860,6 @@ $("stickerRedo").addEventListener("click", () => {
   const it = stickerLook.it;
   stickerAgain(it, it.mode === "cutout" && !it.polish ? "polish" : "again");
 });
-for (const [pick, input] of [["restorePick", "restoreFiles"], ["photoPick", "photo"], ["stickerPick", "stickerPhoto"]])
-  $(pick + "Choose").addEventListener("click", () => $(input).click());
 function toPreview(name) {
   const box = name === "card" ? document.querySelector("#portraitTab .preview") : $(name + "Preview");
   setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);

@@ -8,8 +8,9 @@ covers how it is built and the rules it follows.
 A self-hosted web app with three tabs:
 
 - **Restore**: sends photos through a ComfyUI workflow (Qwen Image Edit) to sharpen them.
-  Uploaded photos wait (state `waiting`) until the person presses Restore; then they run
-  from a queue on disk with live progress, in Fast or Best quality.
+  An uploaded photo waits (state `waiting`) until the person presses Restore; then it runs
+  from a queue on disk with live progress, in Fast or Best quality. One photo at a time per
+  account (`_one_restore`); a new upload replaces the one waiting.
 - **Frame**: finds the face and frames the photo for a layout (Card, Pinterest, Instagram,
   Story, Profile picture, or a custom size), with drag/zoom and an optional caption strip.
 - **Stickers**: 512×512 transparent WebP stickers for WhatsApp. A photo of a person is
@@ -115,6 +116,10 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 - **Settings is a screen of its own** at `#settings` (`showScreen` in `index.html`), so Back
   leaves it and a reload stays on it. Only the question before pausing another program is a
   popup.
+- **Dropped files** are taken only by the dashed box (`.drop`) on each tab; anywhere else a drop
+  does nothing, so a photo is never replaced by accident.
+- **Zooming the preview** (`zoomable`) is for looking only, on Restore and Stickers. On Frame
+  the same gestures move the photo in its layout.
 - **Open drop-downs** are as wide as their longest choice, which CSS can't change, so
   `fitOptions` cuts long labels to the column. It sets `option.label`; `option.text` stays whole.
 - **Preview and history** (`makeLook`, `renderList` in `index.html`): the preview shows

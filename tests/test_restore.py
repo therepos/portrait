@@ -156,7 +156,7 @@ def test_choices_are_named_after_the_models(client, wf_file, best_file):
     wf_file(main_wf)
     assert client.get("/api/config").json()["quality"]["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2.1"}
     item = upload(client)
-    started = client.post("/api/restores/start", data={"ids": item["id"], "quality": "best"}).json()["items"][0]
+    started = client.post(f"/api/restores/{item['id']}/start", data={"quality": "best"}).json()
     assert started["model"] == "Qwen 2.1"  # kept with the item, as named when it ran
     best_file(main_wf)                     # same model on both sides: Best says so
     assert comfy.quality_info()["labels"] == {"fast": "Qwen 2511", "best": "Qwen 2511 HQ"}
@@ -266,15 +266,15 @@ def test_upload_waits_until_started(client):
     item = upload(client)
     assert item["state"] == store.WAITING
     assert "eta_seconds" not in client.get("/api/items").json()["items"][0]
-    r = client.post("/api/restores/start", data={"ids": item["id"], "quality": "best"})
-    started = r.json()["items"][0]
+    r = client.post(f"/api/restores/{item['id']}/start", data={"quality": "best"})
+    started = r.json()
     assert started["state"] == "queued" and started["quality"] == "best"
     assert store.load(item["id"])["steps"] == 40
 
 
 def test_quality_left_out_uses_the_workflow_setting(client):
     item = upload(client)
-    started = client.post("/api/restores/start", data={"ids": item["id"]}).json()["items"][0]
+    started = client.post(f"/api/restores/{item['id']}/start").json()
     assert started["quality"] == "fast" and store.load(item["id"])["steps"] == 4
 
 
@@ -284,32 +284,42 @@ def test_waiting_photo_can_be_removed(client):
     assert client.get("/api/items").json()["items"] == []
 
 
-def test_start_all_starts_only_waiting_photos(client):
-    a, b = upload(client, "a.png"), upload(client, "b.png")
-    done = store.load(a["id"])
+def test_a_new_photo_replaces_the_waiting_one(client):
+    done = store.load(upload(client, "a.png")["id"])
     done["state"] = "done"
     store.save(done)
-    r = client.post("/api/restores/start", data={"quality": "fast"})
-    assert [i["id"] for i in r.json()["items"]] == [b["id"]]
-    r = client.post("/api/restores/start", data={})
+    upload(client, "b.png")
+    upload(client, "c.png")
+    assert [i["name"] for i in client.get("/api/items").json()["items"]] == ["c.png", "a.png"]
+
+
+def test_a_bad_file_leaves_the_waiting_photo_alone(client):
+    item = upload(client)
+    r = client.post("/api/restores", files={"photo": ("x.png", b"not a photo", "image/png")})
     assert r.status_code == 400
+    assert [i["id"] for i in client.get("/api/items").json()["items"]] == [item["id"]]
 
 
-def test_waiting_photos_count_towards_the_limit(client, monkeypatch):
-    monkeypatch.setattr(main, "MAX_QUEUED", 2)
-    upload(client)
-    upload(client)
+def test_one_restore_at_a_time(client):
+    first = store.load(upload(client, "a.png")["id"])
+    first["state"] = "done"
+    store.save(first)
+    item = upload(client, "b.png")
+    assert client.post(f"/api/restores/{item['id']}/start").status_code == 200
+    assert client.post(f"/api/restores/{first['id']}/start").status_code == 409
     r = client.post("/api/restores", files={"photo": ("c.png", png(), "image/png")})
-    assert r.status_code == 429
+    assert r.status_code == 409 and "cancel" in r.json()["detail"]
+    client.post(f"/api/items/{item['id']}/cancel")
+    assert client.post(f"/api/restores/{first['id']}/start").status_code == 200
 
 
 def test_finished_fast_restore_can_be_redone_in_best_quality(client):
     item = upload(client)
-    client.post("/api/restores/start", data={"ids": item["id"], "quality": "fast"})
+    client.post(f"/api/restores/{item['id']}/start", data={"quality": "fast"})
     it = store.load(item["id"])
     it["state"] = "done"
     store.save(it)
-    redo = client.post("/api/restores/start", data={"ids": item["id"], "quality": "best"}).json()["items"][0]
+    redo = client.post(f"/api/restores/{item['id']}/start", data={"quality": "best"}).json()
     assert redo["id"] != item["id"] and redo["quality"] == "best" and redo["state"] == "queued"
     assert store.load(item["id"])["state"] == "done"            # the first result is kept
     assert store.path(store.load(redo["id"]), "source.png").exists()

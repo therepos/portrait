@@ -347,18 +347,31 @@ def _ai_check(request, quality, what="AI restore"):
     return {}
 
 
+def _restores(request, *states):
+    return [i for i in store.for_owner(_owner(request)) if i["kind"] == "restore" and i["state"] in states]
+
+
+def _one_restore(request):
+    if _restores(request, "queued", "pausing", "running"):
+        raise HTTPException(409, "A photo is being restored. Wait for it to finish, or cancel it.")
+
+
 @app.post("/api/restores")
 async def add_restore(request: Request, photo: UploadFile = File(...)):
-    """Add a photo to the Restore list. It waits there until the person starts it."""
+    """Add a photo to restore. It waits until the person starts it, and takes the place of
+    one still waiting: photos are restored one at a time."""
     if not _can_ai(request):
         raise HTTPException(400, "AI restore is not set up on this server.")
-    _queue_limit(request)
+    _one_restore(request)
     im = await _read_upload(photo)
+    replaced = _restores(request, store.WAITING)
     item = store.create(_owner(request), "restore", publish=False, state=store.WAITING,
                         name=photo.filename or "photo", target_size=_restore_target(*im.size), origin="upload")
     await run_in_threadpool(store.put_image, item, "source.png", im)
     await run_in_threadpool(_thumb_of_source, item, im)
     store.save(item)
+    for old in replaced:
+        store.delete(old["id"])
     return _public(item)
 
 
@@ -373,48 +386,30 @@ async def _copy_restore(request, it):
     return item
 
 
-@app.post("/api/restores/start")
-async def start_restores(request: Request, ids: str = Form(""), quality: str = Form(""),
-                         allow_pause: bool = Form(False)):
-    """Start restores: the ids given (comma-separated), or every waiting one.
+@app.post("/api/restores/{item_id}/start")
+async def start_restore(request: Request, item_id: str, quality: str = Form(""), allow_pause: bool = Form(False)):
+    """Start one restore; each account has one going at a time.
 
     A waiting photo starts; a failed or cancelled one is tried again; a finished one is
     restored again as a new item, keeping the first result."""
+    it = _item(request, item_id)
+    if it["kind"] != "restore":
+        raise HTTPException(400, "Only photos can be restored.")
     quality = _quality(quality)
     extra = _ai_check(request, quality)
-    mine = store.for_owner(_owner(request))
-    if ids:
-        wanted = [i for i in ids.split(",") if i]
-        picked = [i for i in mine if i["id"] in wanted and i["kind"] == "restore"]
-        if len(picked) != len(set(wanted)):
-            raise HTTPException(404, "Not found. It may have expired.")
-    else:
-        picked = list(reversed([i for i in mine if i["kind"] == "restore" and i["state"] == store.WAITING]))
-    if not picked:
-        raise HTTPException(400, "There are no photos waiting to be restored.")
-    if any(i["state"] not in (store.WAITING, "error", "cancelled", "done") for i in picked):
-        raise HTTPException(400, "That photo is already being restored.")
-    _queue_limit(request, sum(i["state"] != store.WAITING for i in picked))
+    _one_restore(request)
+    _queue_limit(request, it["state"] != store.WAITING)
     ask = None if quality == jobs.CLOUD else await _pause_check(allow_pause)
     if ask:
         return ask
-    started = []
-    for it in picked:
-        if it["state"] == "done":
-            it = await _copy_restore(request, it)
-        for key in ("error", "model", "cloud_model"):
-            it.pop(key, None)
-        it.update(allow_pause=allow_pause, progress=None, quality=quality, **extra)
-        jobs.submit(it)
-        started.append(it)
-    return {"items": [_public(i) for i in started]}
-
-
-@app.post("/api/restores/{item_id}/again")
-async def restore_again(request: Request, item_id: str, quality: str = Form(""), allow_pause: bool = Form(False)):
-    """Start one restore (see start_restores); kept for pages loaded before /start existed."""
-    reply = await start_restores(request, item_id, quality, allow_pause)
-    return reply if isinstance(reply, JSONResponse) else reply["items"][0]
+    _one_restore(request)  # the check above took a moment
+    if it["state"] == "done":
+        it = await _copy_restore(request, it)
+    for key in ("error", "model", "cloud_model"):
+        it.pop(key, None)
+    it.update(allow_pause=allow_pause, progress=None, quality=quality, **extra)
+    jobs.submit(it)
+    return _public(it)
 
 
 # ---- frame tab -------------------------------------------------------------

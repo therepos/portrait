@@ -200,7 +200,7 @@ def test_without_comfyui_or_a_key_there_is_no_restore(client):
 def test_openrouter_needs_a_key(client, monkeypatch):
     monkeypatch.setattr(comfy, "enabled", lambda: True)
     item = client.post("/api/restores", files={"photo": ("a.png", png(), "image/png")}).json()
-    r = client.post("/api/restores/start", data={"ids": item["id"], "quality": "openrouter"})
+    r = client.post(f"/api/restores/{item['id']}/start", data={"quality": "openrouter"})
     assert r.status_code == 400 and "API key" in r.json()["detail"]
 
 
@@ -226,7 +226,7 @@ def start_cloud_restore(client, size=(300, 400)):
     client.get("/api/config")
     assert save_key(client).status_code == 200
     item = client.post("/api/restores", files={"photo": ("a.png", png(size), "image/png")}).json()
-    r = client.post("/api/restores/start", data={"ids": item["id"], "quality": "openrouter"})
+    r = client.post(f"/api/restores/{item['id']}/start", data={"quality": "openrouter"})
     assert r.status_code == 200, r.text
     return store.load(item["id"])
 

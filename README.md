@@ -54,13 +54,16 @@ Each tab has its form on the left, a preview of the same size on the right, and 
 below. All buttons are in the form, as icons: hold the pointer over one to see what it does.
 They act on the picture in the preview.
 
-**Restore tab:** choose photos, or drop them on the page. They wait in the preview (arrows
-in the form go between them) until you press **Restore**, so a wrong photo can be removed first; with
-several waiting, one can also be started by itself. If there is more than one **Model** to
-pick from (see below), choose before starting; the choice is remembered. Each photo is then
-restored by AI in the background, one at a time, with a progress bar and time left. Leave
-the page and come back; the queue keeps running. A finished photo can be downloaded, framed,
+**Restore tab:** choose a photo, or drop it on the dashed box beside **Choose**. It waits in
+the preview until you press **Restore**; choosing another one replaces it. If there is more
+than one **Model** to pick from (see below), choose before starting; the choice is
+remembered. The photo is then restored by AI in the background, with a progress bar and
+time left. Leave the page and come back; it keeps running. Photos are restored one at a
+time, so the next one can be chosen when this one has finished or been cancelled. A finished photo can be downloaded, framed,
 made into a sticker, or done again with **Redo**, which uses the chosen model.
+
+**Checking details:** on the Restore and Stickers tabs, click the preview (or pinch) to zoom
+in. Once zoomed, drag to move, scroll to zoom further, and click again to go back.
 
 **History:** finished pictures are listed under each tab, to download or delete, and never
 change. Click one to open it in the preview and work on it: **Redo** or switching **White
