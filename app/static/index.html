@@ -127,10 +127,10 @@
   textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
              border-radius: 8px; padding: 10px 12px; width: 100%; resize: vertical; }
   dialog h2 { margin: 0; }
-  #settingsDialog { max-height: calc(100vh - 32px); }
-  #settingsDialog h2 { font-size: 18px; }
-  .section { display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
-  .section h3 { font-size: 15px; margin: 0; }
+  .settings { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .settings .panel { align-content: start; }
+  @media (min-width: 760px) { .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #openSettings[aria-current=page] { border-color: var(--text); font-weight: 600; }
   #stickerList .thumb { background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 10px 10px; }
   #stickerList .thumb img { object-fit: contain; }
   .withbutton { flex-wrap: nowrap; align-items: end; }
@@ -164,15 +164,57 @@
     <button id="signOut" class="small" hidden>Sign out</button>
   </nav>
 
+  <div id="settingsTab" class="tabpanel" hidden>
+    <div class="settings">
+    <form id="accountSection" class="panel" hidden>
+      <div>
+        <h1>Account</h1>
+        <p id="accountState" class="muted"></p>
+      </div>
+      <label>Current password
+        <input id="pwCurrent" type="password" autocomplete="current-password"></label>
+      <label>New password
+        <input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label>New password again
+        <input id="pwAgain" type="password" autocomplete="new-password"></label>
+      <div class="row"><button type="button" id="pwSave" class="icon primary" data-icon="Save" title="Change password"></button>
+        <button type="button" id="signOutPhone">Sign out</button></div>
+      <p id="pwStatus" class="status" role="status"></p>
+    </form>
+    <form id="orSection" class="panel">
+      <div>
+        <h1>OpenRouter</h1>
+        <p class="muted">Paid online models. Your pictures are sent to them.</p>
+      </div>
+      <label>API key
+        <input id="orKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…">
+        <span id="orKeyState" class="muted"></span></label>
+      <div class="row">
+        <button type="button" id="orKeySave" class="icon primary" data-icon="Save" title="Save key"></button>
+        <button type="button" id="orKeyRemove" class="icon" data-icon="Delete" title="Remove key" hidden></button>
+      </div>
+      <label>Model
+        <select id="orModel"></select>
+        <span class="muted">Most used first. Open models have public weights.</span></label>
+      <div id="orOther" class="row" hidden>
+        <input id="orModelOther" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="company/model"
+               style="width:auto">
+        <button type="button" id="orOtherSave" class="icon" data-icon="Save" title="Use this model"></button>
+      </div>
+      <p id="orStatus" class="status" role="status"></p>
+    </form>
+    </div>
+  </div>
+
   <div id="restoreTab" class="tabpanel">
     <div class="editor">
     <section class="panel">
       <div>
         <h1>Restore photos</h1>
-        <p class="muted">Sharpen blurry photos with AI. Add photos, then press <svg class="inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" role="img" aria-label="Restore"><path d="m7 4 13 8-13 8z"/></svg>.</p>
+        <p class="muted">Sharpen blurry photos with AI. Keeps the shape.</p>
       </div>
-      <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server. If you have an OpenRouter
-        account, you can add its API key in <a href="#" data-settings>Settings</a> to restore with a paid online model.</p>
+      <p id="restoreOff" class="muted" hidden>AI is not set up on this server. Add an OpenRouter key in
+        <a href="#settings">Settings</a> to use a paid online model.</p>
       <div id="restorePick" class="picked">Photos
           <div class="row"><button type="button" id="restorePickChoose" class="icon" data-icon="Choose" title="Choose photos"></button><span id="restorePickName">None chosen</span></div></div>
       <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
@@ -278,7 +320,7 @@
     <section class="panel">
       <div>
         <h1>Make stickers</h1>
-        <p class="muted">Pick a picture. Make a sticker. In WhatsApp, tap <b>Create</b> to add it.</p>
+        <p class="muted">Make a sticker. Compatible with WhatsApp.</p>
       </div>
       <p id="stickerOff" class="muted" hidden>Stickers are not set up on this server.</p>
       <div id="stickerForm" class="sub" style="border:0;padding:0">
@@ -290,8 +332,8 @@
             <option value="cartoon">Photo of a person</option>
             <option value="cutout">Cartoon or drawing</option>
           </select>
-          <span id="stickerNoAi" class="muted" hidden>Photos of a person need AI, which is not set up on this server. With
-            an OpenRouter account, add its API key in <a href="#" data-settings>Settings</a>.</span>
+          <span id="stickerNoAi" class="muted" hidden>Photos of a person need AI, which is not set up on this server.
+            Add an OpenRouter key in <a href="#settings">Settings</a> to use a paid online model.</span>
         </label>
         <div id="cartoonBox" class="sub">
           <div class="row withbutton">
@@ -377,45 +419,6 @@
   </form>
 </dialog>
 
-<dialog id="settingsDialog">
-  <form method="dialog" style="display:grid;gap:16px">
-    <h2>Settings</h2>
-    <section id="accountSection" class="section" hidden>
-    <h3>Account</h3>
-    <p id="accountState" class="muted" style="margin:0"></p>
-    <label>Current password
-      <input id="pwCurrent" type="password" autocomplete="current-password"></label>
-    <label>New password
-      <input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
-    <label>New password again
-      <input id="pwAgain" type="password" autocomplete="new-password"></label>
-    <div class="row"><button type="button" id="pwSave" class="small primary">Change password</button>
-      <button type="button" id="signOutPhone" class="small">Sign out</button></div>
-    <p id="pwStatus" class="status" role="status"></p>
-    </section>
-    <section class="section">
-    <h3>OpenRouter</h3>
-    <p class="muted" style="margin:0">Use a paid online model. Pictures go to OpenRouter and the model's maker; your account pays.</p>
-    <p id="orKeyState" class="muted" style="margin:0"></p>
-    <label>API key
-      <input id="orKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>
-    <div class="row">
-      <button type="button" id="orKeySave" class="small primary">Save key</button>
-      <button type="button" id="orKeyRemove" class="small" hidden>Remove key</button>
-    </div>
-    <label>Model
-      <select id="orModel"></select></label>
-    <p class="muted" style="margin:0">Most used first. Open models have public weights.</p>
-    <div id="orOther" class="row" hidden>
-      <input id="orModelOther" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="company/model"
-             style="width:auto">
-      <button type="button" id="orOtherSave" class="small">Use it</button>
-    </div>
-    <p id="orStatus" class="status" role="status"></p>
-    </section>
-    <div class="row"><button value="close">Done</button></div>
-  </form>
-</dialog>
 
 <script>
 // a lapsed sign-in sends any API call back to the sign-in page
@@ -439,15 +442,28 @@ const PHOTO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 let items = [];
 
 // ---- tabs ----
+const TABS = { restore: "tabRestore", portrait: "tabPortrait", sticker: "tabSticker" };
+let tab = "restore";  // the tab Settings goes back to
 function showTab(name) {
-  $("tabRestore").setAttribute("aria-selected", String(name === "restore"));
-  $("tabPortrait").setAttribute("aria-selected", String(name === "portrait"));
-  $("tabSticker").setAttribute("aria-selected", String(name === "sticker"));
-  $("restoreTab").hidden = name !== "restore";
-  $("portraitTab").hidden = name !== "portrait";
-  $("stickerTab").hidden = name !== "sticker";
+  tab = name;
   try { localStorage.setItem("portrait.tab", name); } catch {}
+  if (location.hash) history.pushState(null, "", location.pathname + location.search);  // leaves Settings
+  showScreen();
 }
+// Settings is a screen of its own at #settings, so the browser's Back button leaves it
+function showScreen() {
+  const inSettings = location.hash === "#settings";
+  for (const name in TABS) {
+    $(TABS[name]).setAttribute("aria-selected", String(!inSettings && name === tab));
+    $(name + "Tab").hidden = inSettings || name !== tab;
+  }
+  const opened = inSettings && $("settingsTab").hidden;
+  $("settingsTab").hidden = !inSettings;
+  if (inSettings) $("openSettings").setAttribute("aria-current", "page");
+  else $("openSettings").removeAttribute("aria-current");
+  if (opened) loadSettings();
+}
+["hashchange", "popstate"].forEach((e) => window.addEventListener(e, showScreen));
 $("tabRestore").addEventListener("click", () => showTab("restore"));
 $("tabPortrait").addEventListener("click", () => showTab("portrait"));
 $("tabSticker").addEventListener("click", () => showTab("sticker"));
@@ -1340,9 +1356,9 @@ const orStatus = (m, e) => setStatus($("orStatus"), m, e);
 let orModels = [];
 function fillOpenRouter() {
   const o = config.openrouter || {};
-  $("orKeyState").textContent = o.saved ? "A key ending in " + o.hint + " is saved for your account. Enter a new one to replace it." :
-    o.unreadable ? "Your saved key can't be read any more (the server's secret changed). Enter it again." :
-    "No key saved yet. You can create one at openrouter.ai/keys. It is kept encrypted on this server and never shown again.";
+  $("orKeyState").hidden = !!o.saved;
+  $("orKeyState").innerHTML = o.unreadable ? "Enter your key again. The server can no longer read it." :
+    'Get a key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>.';
   $("orKeyRemove").hidden = !(o.saved || o.unreadable);
   // The saved key is never sent to the page: the box shows its last four as a placeholder only
   $("orKey").placeholder = o.saved ? "•••• " + o.hint : "sk-or-…";
@@ -1366,7 +1382,7 @@ function fillOpenRouter() {
 const pwStatus = (m, e) => setStatus($("pwStatus"), m, e);
 function fillAccount() {
   $("accountSection").hidden = !config.auth;
-  $("accountState").textContent = "Signed in as " + (config.user || "") + ". Changing the password signs out every other browser.";
+  $("accountState").textContent = "Signed in as " + (config.user || "") + ". A new password signs out every other browser.";
   for (const id of ["pwCurrent", "pwNew", "pwAgain"]) $(id).value = "";
 }
 $("pwSave").addEventListener("click", async () => {
@@ -1387,11 +1403,13 @@ $("pwSave").addEventListener("click", async () => {
 });
 $("pwAgain").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("pwSave").click(); } });
 
-async function openSettings() {
+function openSettings() { location.hash = "settings"; }
+async function loadSettings() {
+  window.scrollTo({ top: 0 });
+  await configLoaded;
   orStatus(""); $("orKey").value = "";
   pwStatus(""); fillAccount();
   fillOpenRouter();
-  if (!$("settingsDialog").open) $("settingsDialog").showModal();
   try {
     const res = await fetch("api/openrouter");
     if (!res.ok) return;
@@ -1400,7 +1418,7 @@ async function openSettings() {
     delete data.models;
     config.openrouter = data;
     fillOpenRouter();
-    if (!orModels.length) orStatus("Couldn't load OpenRouter's list of models. You can still type a model name under Other model.");
+    if (!orModels.length) orStatus("Couldn't load the models. Pick Other model to type one.");
   } catch {}
 }
 async function orSaved(res, msg) {
@@ -1411,7 +1429,7 @@ async function orSaved(res, msg) {
   await reloadConfig();
 }
 $("openSettings").addEventListener("click", openSettings);
-document.querySelectorAll("[data-settings]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); openSettings(); }));
+["accountSection", "orSection"].forEach((id) => $(id).addEventListener("submit", (e) => e.preventDefault()));
 $("orKeySave").addEventListener("click", async () => {
   const key = $("orKey").value.trim();
   if (!key) return orStatus((config.openrouter || {}).saved ? "Your key is already saved. Paste a new one to replace it." :
@@ -1464,7 +1482,8 @@ Promise.all([configLoaded, settingsLoaded]).then(() => {
 }).catch(() => {});
 let startTab = "restore";
 try { startTab = localStorage.getItem("portrait.tab") || "restore"; } catch {}
-showTab(startTab);
+tab = TABS[startTab] ? startTab : "restore";
+showScreen();
 configLoaded.catch(() => {}).then(refresh).then(poll);  // history buttons depend on the config
 </script>
 </body>
