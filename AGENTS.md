@@ -109,7 +109,9 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
   height, per layout; custom sizes interpolate from their shape (`card.custom`).
 - A restore takes about 5 minutes on an RTX 4000 SFF in Best quality (40 steps); Fast
   (4 steps) is much quicker but can be a little soft.
-- **Preview and history** (`makeLook`, `renderList`, `fillActions` in `index.html`): the
+- **Preview and history** (`makeLook`, `renderList` in `index.html`): the preview shows
+  only the picture; its buttons, progress and arrows are in the form, as icons (`ICONS`,
+  `data-icon`), and both columns are the same size on every tab. The
   preview always holds everything unfinished, plus what was just made or opened; the history
   lists only finished pictures, and an entry never changes. So changes make new items: Redo
   and Polish always did, and `/stickers/{id}/border` returns the drawing's other version

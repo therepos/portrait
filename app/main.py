@@ -629,8 +629,9 @@ async def start_sticker(request: Request, photo: UploadFile | None = File(None),
 
 
 @app.post("/api/stickers/{item_id}/again")
-async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form(False), quality: str = Form("")):
-    """Another AI drawing of the same picture: same style, or polished again."""
+async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form(False), quality: str = Form(""),
+                        style: int = Form(-1)):
+    """Another AI drawing of the same picture: in the same style unless one is given, or polished again."""
     it = _item(request, item_id)
     if it["kind"] != "sticker" or not (it.get("mode") == "cartoon" or it.get("polish")):
         raise HTTPException(400, "Only stickers made with AI can be tried again.")
@@ -642,8 +643,12 @@ async def sticker_again(request: Request, item_id: str, allow_pause: bool = Form
         return ask
     im = await run_in_threadpool(store.get_image, it, "source.png")
     keep = {k: it[k] for k in ("mode", "style", "polish") if k in it}
-    new = await _new_sticker(request, im, it["name"], border=it.get("border", True), prompt=it["prompt"],
-                             avoid=it.get("avoid", ""), allow_pause=allow_pause, quality=quality, **keep, **extra)
+    prompt, avoid = it["prompt"], it.get("avoid", "")
+    if style >= 0 and it.get("mode") == "cartoon":
+        s = _style(request, style)
+        keep["style"], prompt, avoid = s["name"], s["prompt"], s.get("avoid", "")
+    new = await _new_sticker(request, im, it["name"], border=it.get("border", True), prompt=prompt,
+                             avoid=avoid, allow_pause=allow_pause, quality=quality, **keep, **extra)
     return _public(new)
 
 
