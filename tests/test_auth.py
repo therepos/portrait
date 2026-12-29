@@ -95,8 +95,9 @@ def test_queue_limit(client, monkeypatch):
     c.get("/api/items")
     owner = c.cookies.get(main.COOKIE)
     for _ in range(main.MAX_QUEUED):
-        store.create(owner, "restore", state="queued")
-    r = c.post("/api/restores", files={"photo": ("a.png", b"x", "image/png")})
+        store.create(owner, "sticker", state="queued")
+    failed = store.create(owner, "restore", state="error", name="a.jpg")
+    r = c.post(f"/api/restores/{failed['id']}/start")
     assert r.status_code == 429 and "waiting" in r.json()["detail"]
 
 
@@ -110,10 +111,10 @@ def test_failed_restore_can_be_tried_again(client, monkeypatch):
     c.get("/api/items")
     owner = c.cookies.get(main.COOKIE)
     failed = store.create(owner, "restore", state="error", error="Cannot reach ComfyUI.", name="a.jpg")
-    r = c.post(f"/api/restores/{failed['id']}/again")
+    r = c.post(f"/api/restores/{failed['id']}/start")
     assert r.status_code == 200 and r.json()["state"] == "queued" and "error" not in r.json()
     assert store.load(failed["id"])["state"] == "queued"
-    assert c.post(f"/api/restores/{failed['id']}/again").status_code == 400  # already waiting
+    assert c.post(f"/api/restores/{failed['id']}/start").status_code == 409  # already going
 
 
 def _signed_in(password="s3cret"):
