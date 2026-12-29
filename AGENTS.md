@@ -115,6 +115,8 @@ Python (FastAPI), one HTML page with plain JavaScript, no build step, one Docker
 - **Settings is a screen of its own** at `#settings` (`showScreen` in `index.html`), so Back
   leaves it and a reload stays on it. Only the question before pausing another program is a
   popup.
+- **Open drop-downs** are as wide as their longest choice, which CSS can't change, so
+  `fitOptions` cuts long labels to the column. It sets `option.label`; `option.text` stays whole.
 - **Preview and history** (`makeLook`, `renderList` in `index.html`): the preview shows
   only the picture; its buttons, progress and arrows are in the form, as icons (`ICONS`,
   `data-icon`), and both columns are the same size on every tab. The
