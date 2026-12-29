@@ -199,7 +199,7 @@ def config(request: Request):
             "can_pause": gpu.enabled(), "can_cutout": sticker.available(),
             "can_cartoon": sticker.available() and can_ai,
             "quality": _qualities(), "openrouter": _cloud_public(request),
-            "retention_days": store.RETENTION_DAYS, "auth": auth.enabled(), "user": request.state.user}
+            "auth": auth.enabled(), "user": request.state.user}
 
 
 async def _read_upload(photo: UploadFile):
@@ -253,7 +253,33 @@ def _public(item):
 @app.get("/api/items")
 def list_items(request: Request):
     items = jobs.with_eta(store.for_owner(_owner(request)))
-    return {"items": [_public(i) for i in items], "retention_days": store.RETENTION_DAYS}
+    return {"items": [_public(i) for i in items], "keep_days": store.keep_days(_owner(request)) or 0}
+
+
+@app.get("/api/history/keep")
+def keep(request: Request):
+    """How long this account's pictures are kept, in days (0: until deleted), and the choices."""
+    now = store.keep_days(_owner(request)) or 0
+    days = sorted({d for d in (*store.KEEP_DAYS, now, store.RETENTION_DAYS) if d})
+    return {"days": now, "choices": [*days, 0]}
+
+
+@app.put("/api/history/keep")
+async def set_keep(request: Request):
+    """Its own address, so an open page saving its other settings can't bring back an old
+    choice. Asks first when pictures would be deleted now."""
+    body = await request.json()
+    days = body.get("days")
+    if isinstance(days, bool) or days not in keep(request)["choices"]:
+        raise HTTPException(400, "Pick one of the times in the list.")
+    owner = _owner(request)
+    gone = store.older_than(owner, days or None)
+    if gone and body.get("delete") is not True:
+        return JSONResponse({"needs_ok": True, "count": len(gone)}, 409)
+    store.put_settings(owner, {**store.get_settings(owner), "keep_days": days})
+    for item in gone:
+        store.delete(item["id"])
+    return keep(request)
 
 
 @app.get("/api/items/{item_id}/thumb")
