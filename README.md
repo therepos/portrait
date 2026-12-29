@@ -50,21 +50,22 @@ docker compose pull && docker compose up -d
 
 ## Using it
 
-Each tab has its form on the left and a preview on the right, with a history below. The
-buttons for a picture are icons, the same in the preview and in the history; hold the
-pointer over one to see what it does.
+Each tab has its form on the left, a preview of the same size on the right, and a history
+below. All buttons are in the form, as icons: hold the pointer over one to see what it does.
+They act on the picture in the preview.
 
 **Restore tab:** choose photos, or drop them on the page. They wait in the preview (arrows
-go between them) until you press **Restore**, so a wrong photo can be removed first; with
+in the form go between them) until you press **Restore**, so a wrong photo can be removed first; with
 several waiting, one can also be started by itself. If there is more than one **Model** to
 pick from (see below), choose before starting; the choice is remembered. Each photo is then
 restored by AI in the background, one at a time, with a progress bar and time left. Leave
 the page and come back; the queue keeps running. A finished photo can be downloaded, framed,
 made into a sticker, or done again with **Redo**, which uses the chosen model.
 
-**History:** finished pictures are listed under each tab and never change. Click one to open
-it in the preview: **Redo** and **Outline** add a new version beside it, and a framed photo
-opens with its layout, caption and framing, ready to change and download again.
+**History:** finished pictures are listed under each tab, to download or delete, and never
+change. Click one to open it in the preview and work on it: **Redo** or switching **White
+outline** adds a new version beside it, and a framed photo opens with its layout, caption
+and framing, ready to change and download again.
 
 **Frame tab:**
 
@@ -95,7 +96,7 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      the AI redraws it in a **style** (*Cute anime* by default, or *Webtoon*). Styles are
      plain-language descriptions you can edit, add or delete with **Edit**; **Bring
      back the built-in styles** undoes your changes. Press
-     **Redo** on a sticker for another version; the arrows on the picture go between them.
+     **Redo** on a sticker for another version; the arrows go between them.
      Needs ComfyUI or an OpenRouter key, takes a few minutes, and asks first if the graphics
      card has to be freed, like a restore.
    - **Cartoon or drawing:** cut out as it is, keeping its colours, in a few seconds on
@@ -107,7 +108,7 @@ Layout, caption, font and saved custom sizes are remembered per account (or per 
      where the cut-out model keeps a patch of it (say, between a tail and a body).
 2. **Model** (only for AI stickers, when there is more than one to pick from) works as on the
    Restore tab.
-3. **White outline** adds the usual sticker border (**Outline** on a sticker makes the other version).
+3. **White outline** adds the usual sticker border (switching it with a finished sticker open makes the other version).
 4. Each sticker can be downloaded (`.webp`), tried again (AI ones: a new drawing, same
    style or polish), or deleted. **Download all (.zip)** and **Save all to folder** (into
    `stickers/` in `SAVE_DIR`, skipping ones already there) keep a backup.

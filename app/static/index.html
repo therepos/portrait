@@ -61,7 +61,7 @@
   button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
            border-radius: 8px; padding: 10px 14px; cursor: pointer;
            display: inline-flex; align-items: center; justify-content: center; }
-  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.primary, .icon.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   button:disabled { opacity: .45; pointer-events: none; }
   .small { padding: 6px 10px; font-size: 14px; }
   .preview { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
@@ -70,10 +70,9 @@
   @media (min-width: 760px) {
     .editor { align-items: stretch; }
     .editor .panel { align-content: start; }
-    .editor .preview { container-type: size; min-height: 560px; }
-    .editor .preview .stage img { max-height: calc(100cqh - 40px); }
-    .editor .preview .look img { max-height: calc(100cqh - 100px); }  /* room for the note and buttons */
-    #restoreTab .preview { min-height: 480px; }
+    .editor .preview { container-type: size; min-height: 740px; }  /* every tab as large as Frame with its caption */
+    .editor .preview .stage img { max-height: 100cqh; }
+    .editor .preview .look img { max-height: 100cqh; }
   }
   .stage { position: relative; overflow: hidden; border-radius: 4px; box-shadow: 0 1px 8px rgba(0,0,0,.15);
            touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
@@ -96,7 +95,8 @@
            place-items: center; overflow: hidden; color: var(--muted); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb svg { width: 60%; max-width: 28px; }
-  .icon { width: 36px; height: 36px; padding: 0; flex: none; }
+  .icon { color: var(--text); width: 36px; height: 36px; padding: 0; flex: none; }
+  svg.inline { width: 13px; height: 13px; vertical-align: -2px; }
   .icon svg { width: 18px; height: 18px; }
   .icon[aria-pressed=true] { border-color: var(--text); }
   /* history: one line per picture, like a statement */
@@ -109,14 +109,13 @@
   .item .title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .desc { min-height: 0; }
   .item .desc:not(.error) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .actions { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; min-width: var(--icons, 0); }
-  #restoreList { --icons: 204px; }  /* five icons, so the lines keep their columns */
+  .item .actions { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; min-width: 78px; }
   .item.on { background: var(--bg); }
-  .tile.on { border-color: var(--text); }
   @media (max-width: 759px) {
-    .item { grid-template-columns: 40px minmax(0, 1fr); gap: 2px 12px; }
+    .item { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 12px; }
     .item .thumb { grid-row: 1 / 3; }
-    .item .actions { grid-column: 1 / 3; margin-top: 6px; }
+    .item .title, .item .desc { grid-column: 2; }
+    .item .actions { grid-column: 3; grid-row: 1 / 3; }
   }
   .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
   .bar > div { height: 100%; width: 0; background: var(--bar); transition: width .5s; }
@@ -132,35 +131,26 @@
   #settingsDialog h2 { font-size: 18px; }
   .section { display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
   .section h3 { font-size: 15px; margin: 0; }
-  .stickers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px;
-          display: grid; gap: 6px; align-content: start; min-width: 0; cursor: pointer;
-          grid-template-columns: minmax(0, 1fr); }
-  .tile .thumb { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px;
-                 background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 20px 20px; }
-  .tile .thumb img { object-fit: contain; }
-  .tile.src .thumb img { object-fit: cover; opacity: .6; }
-  .tile .title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tile .actions { gap: 4px; flex-wrap: nowrap; }
-  .tile .icon { flex: 1 1 0; min-width: 0; max-width: 48px; height: 34px; }
+  #stickerList .thumb { background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 10px 10px; }
+  #stickerList .thumb img { object-fit: contain; }
   .withbutton { flex-wrap: nowrap; align-items: end; }
   .withbutton button { font-size: 14px; }  /* as tall as the drop-down beside it */
   .look { position: relative; }
   .look img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 4px; }
-  .look img.sticker { width: min(512px, 100cqh - 100px); aspect-ratio: 1; object-fit: contain;
+  .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
                       background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
   .look img.making { opacity: .6; }
-  .look button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0;
-                 border-radius: 50%; font-size: 24px; line-height: 1; background: var(--panel); }
-  .look .prev { left: 8px; }
-  .look .next { right: 8px; }
-  .preview .bar { margin-top: 10px; }
-  .preview .actions { justify-content: center; margin-top: 10px; }
+  .picked { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+  .picked .row { flex-wrap: nowrap; }
+  .picked .row span { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .panel .icon { width: 42px; height: 41px; }  /* as tall as the drop-downs */
+  .panel .icon svg { width: 20px; height: 20px; }
+  .pager { justify-content: space-between; color: var(--muted); font-size: 14px; }
+  .pager button { width: 40px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
   @media (max-width: 759px) {  /* phones: no empty preview box */
     .preview:has(> .placeholder.idle:not([hidden])) { display: none; }
     .look img { max-height: 60vh; }
   }
-  .from { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -179,32 +169,29 @@
     <section class="panel">
       <div>
         <h1>Restore photos</h1>
-        <p class="muted">Sharpen blurry photos with AI. Add photos, then press <b>Restore</b>.</p>
+        <p class="muted">Sharpen blurry photos with AI. Add photos, then press <svg class="inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" role="img" aria-label="Restore"><path d="m7 4 13 8-13 8z"/></svg>.</p>
       </div>
       <p id="restoreOff" class="muted" hidden>AI restore is not set up on this server. If you have an OpenRouter
         account, you can add its API key in <a href="#" data-settings>Settings</a> to restore with a paid online model.</p>
-      <label id="restorePick">Photos
-        <input id="restoreFiles" type="file" accept="image/*" multiple>
-      </label>
+      <div id="restorePick" class="picked">Photos
+          <div class="row"><button type="button" id="restorePickChoose" class="icon" data-icon="Choose" title="Choose photos"></button><span id="restorePickName">None chosen</span></div></div>
+      <input id="restoreFiles" type="file" accept="image/*" multiple hidden>
       <label id="restoreQualityBox" hidden>Model
         <select id="restoreQuality"></select>
         <span id="restoreQualityNote" class="muted" hidden></span>
       </label>
-      <div class="row"><button id="restoreAll" class="primary" disabled>Restore</button></div>
+      <div id="restorePager" class="row pager" hidden>
+        <button id="restorePrev" aria-label="Previous picture" title="Previous">‹</button><span id="restoreCount"></span>
+        <button id="restoreNext" aria-label="Next picture" title="Next">›</button>
+      </div>
+      <div id="restoreBar" class="bar" hidden><div></div></div>
+      <p id="restoreNote" class="muted" hidden></p>
+      <div id="restoreMain" class="row"><button type="button" id="restoreAll" class="icon primary" data-icon="Start" title="Restore" disabled></button><button type="button" id="restoreDownload" class="icon primary" data-icon="Download" title="Download" hidden></button><button type="button" id="restoreRedo" class="icon" data-icon="Redo" title="Redo with the chosen model" hidden></button><button type="button" id="restoreOne" class="icon" data-icon="One" title="Restore only this one" hidden></button><button type="button" id="restoreFrame" class="icon" data-icon="Frame" title="Frame this photo" hidden></button><button type="button" id="restoreSticker" class="icon" data-icon="Sticker" title="Make a sticker" hidden></button><button type="button" id="restoreRemove" class="icon" data-icon="Delete" title="Remove" hidden></button><button type="button" id="restoreCancel" class="icon" data-icon="Cancel" title="Cancel" hidden></button></div>
       <p id="restoreStatus" class="status" role="status"></p>
     </section>
     <section id="restorePreview" class="preview" aria-label="Preview">
       <div id="restorePlaceholder" class="placeholder idle">Your photo appears here. You can also drop photos here.</div>
-      <div id="restoreLook" hidden>
-        <div class="look">
-          <img id="restoreImg" alt="Preview">
-          <button id="restorePrev" class="prev" aria-label="Previous" title="Previous">‹</button>
-          <button id="restoreNext" class="next" aria-label="Next" title="Next">›</button>
-        </div>
-        <div id="restoreBar" class="bar"><div></div></div>
-        <p id="restoreNote" class="hint"></p>
-        <div id="restoreActions" class="row actions"></div>
-      </div>
+      <div id="restoreLook" class="look" hidden><img id="restoreImg" alt="Preview"></div>
     </section>
     </div>
     <section class="history" aria-label="Restored photos">
@@ -224,9 +211,9 @@
           <h1>Frame a photo</h1>
           <p class="muted">Pick a layout. Zoom to fit. Caption if you like.</p>
         </div>
-        <label>Photo
-          <input id="photo" type="file" accept="image/*">
-        </label>
+        <div id="photoPick" class="picked">Photo
+          <div class="row"><button type="button" id="photoPickChoose" class="icon" data-icon="Choose" title="Choose a photo"></button><span id="photoPickName">None chosen</span></div></div>
+        <input id="photo" type="file" accept="image/*" hidden>
         <label>Layout
           <select id="layout"></select>
         </label>
@@ -238,8 +225,8 @@
           </div>
           <label>Name (to save it) <input id="customName" type="text" placeholder="Layout name" autocomplete="off"></label>
           <div class="row">
-            <button id="customSave" class="small">Save layout</button>
-            <button id="customDelete" class="small" hidden>Delete this layout</button>
+            <button type="button" id="customSave" class="icon" data-icon="Save" title="Save layout"></button>
+            <button type="button" id="customDelete" class="icon" data-icon="Delete" title="Delete this layout" hidden></button>
           </div>
         </div>
         <label class="switch"><input id="caption" type="checkbox" checked> Add caption</label>
@@ -254,19 +241,18 @@
             <label class="grow">Font
               <select id="font"></select>
             </label>
-            <button id="fontRemove" title="Remove this font" hidden>Remove</button>
+            <button type="button" id="fontRemove" class="icon" data-icon="Delete" title="Remove this font" hidden></button>
           </div>
           <input id="fontFile" type="file" accept=".ttf,.otf,.ttc,font/ttf,font/otf" hidden>
         </div>
-        <label>Zoom <span id="zoomVal">100%</span>
+        <label><span>Zoom <span id="zoomVal">100%</span></span>
           <input id="zoom" type="range" min="0.6" max="1.8" step="0.02" value="1">
+          <span id="hint" class="muted">Or drag the picture, and scroll or pinch.</span>
         </label>
         <div class="row">
-          <button id="reset" class="small" disabled>Reset framing</button>
-        </div>
-        <div class="row">
-          <button id="download" class="primary" disabled>Download</button>
-          <button id="save" hidden disabled>Save to folder</button>
+          <button type="button" id="download" class="icon primary" data-icon="Download" title="Download" disabled></button>
+          <button type="button" id="save" class="icon" data-icon="Folder" title="Save to folder" hidden disabled></button>
+          <button type="button" id="reset" class="icon" data-icon="Reset" title="Reset framing" disabled></button>
         </div>
         <p id="status" class="status" role="status"></p>
       </section>
@@ -274,7 +260,6 @@
         <div id="placeholder" class="placeholder">Your picture appears here.</div>
         <div>
           <div id="stage" class="stage" hidden><img id="card" alt="Preview" draggable="false"></div>
-          <p id="hint" class="hint" hidden>Drag to move. Scroll or pinch to zoom.</p>
         </div>
       </section>
     </div>
@@ -297,11 +282,9 @@
       </div>
       <p id="stickerOff" class="muted" hidden>Stickers are not set up on this server.</p>
       <div id="stickerForm" class="sub" style="border:0;padding:0">
-        <label>Picture
-          <input id="stickerPhoto" type="file" accept="image/*">
-        </label>
-        <div id="stickerFrom" class="from" hidden><span class="grow" id="stickerFromName"></span>
-          <button id="stickerFromClear" class="small">Choose another</button></div>
+        <div id="stickerPick" class="picked">Picture
+          <div class="row"><button type="button" id="stickerPickChoose" class="icon" data-icon="Choose" title="Choose a picture"></button><span id="stickerPickName">None chosen</span></div></div>
+        <input id="stickerPhoto" type="file" accept="image/*" hidden>
         <label>Picture type
           <select id="stickerMode">
             <option value="cartoon">Photo of a person</option>
@@ -315,7 +298,7 @@
             <label class="grow">Style
               <select id="stickerStyle"></select>
             </label>
-            <button id="styleEditBtn">Edit</button>
+            <button type="button" id="styleEditBtn" class="icon" data-icon="Edit" title="Edit styles"></button>
           </div>
           <div id="styleEdit" class="sub" hidden>
             <label>Name <input id="styleName" type="text" autocomplete="off"></label>
@@ -324,17 +307,17 @@
             <label>What to avoid (optional)
               <textarea id="styleAvoid" rows="3"></textarea></label>
             <div class="row">
-              <button id="styleSave" class="small primary">Save</button>
-              <button id="styleAdd" class="small">Save as new style</button>
-              <button id="styleDelete" class="small">Delete</button>
+              <button type="button" id="styleSave" class="icon primary" data-icon="Save" title="Save style"></button>
+              <button type="button" id="styleAdd" class="icon" data-icon="Add" title="Save as new style"></button>
+              <button type="button" id="styleDelete" class="icon" data-icon="Delete" title="Delete style"></button>
+              <button type="button" id="styleReset" class="icon" data-icon="Reset" title="Bring back the built-in styles"></button>
             </div>
-            <div class="row"><button id="styleReset" class="small">Bring back the built-in styles</button></div>
           </div>
         </div>
         <div id="polishBox" class="sub" hidden>
           <div class="row withbutton" style="align-items:center">
             <label class="switch grow"><input id="stickerPolish" type="checkbox" checked> Polish with AI first</label>
-            <button id="polishEditBtn">Edit</button>
+            <button type="button" id="polishEditBtn" class="icon" data-icon="Edit" title="Edit polish instructions"></button>
           </div>
           <p class="muted">Sharper, but takes a few minutes.</p>
           <div id="polishEdit" class="sub" hidden>
@@ -343,8 +326,8 @@
             <label>What to avoid (optional)
               <textarea id="polishAvoid" rows="3"></textarea></label>
             <div class="row">
-              <button id="polishSave" class="small primary">Save</button>
-              <button id="polishReset" class="small">Bring back the built-in instructions</button>
+              <button type="button" id="polishSave" class="icon primary" data-icon="Save" title="Save instructions"></button>
+              <button type="button" id="polishReset" class="icon" data-icon="Reset" title="Bring back the built-in instructions"></button>
             </div>
           </div>
         </div>
@@ -353,24 +336,19 @@
           <span id="stickerQualityNote" class="muted" hidden></span>
         </label>
         <label class="switch"><input id="stickerBorder" type="checkbox" checked> White outline</label>
-        <div class="row">
-          <button id="stickerMake" class="primary" disabled>Make sticker</button>
-        </div>
+      <div id="stickerPager" class="row pager" hidden>
+        <button id="stickerPrev" aria-label="Previous picture" title="Previous">‹</button><span id="stickerCount"></span>
+        <button id="stickerNext" aria-label="Next picture" title="Next">›</button>
+      </div>
+      <div id="stickerBar" class="bar" hidden><div></div></div>
+      <p id="stickerNote" class="muted" hidden></p>
+      <div id="stickerMain" class="row"><button type="button" id="stickerMake" class="icon primary" data-icon="Start" title="Make sticker" disabled></button><button type="button" id="stickerDownload" class="icon primary" data-icon="Download" title="Download" hidden></button><button type="button" id="stickerRedo" class="icon" data-icon="Redo" title="Make another version" hidden></button><button type="button" id="stickerCancel" class="icon" data-icon="Cancel" title="Cancel" hidden></button></div>
         <p id="stickerStatus" class="status" role="status"></p>
       </div>
     </section>
     <section id="stickerPreview" class="preview" aria-label="Preview">
       <div id="stickerPlaceholder" class="placeholder idle">Your picture appears here.</div>
-      <div id="stickerLook" hidden>
-        <div class="look">
-          <img id="stickerImg" alt="Preview">
-          <button id="stickerPrev" class="prev" aria-label="Previous" title="Previous">‹</button>
-          <button id="stickerNext" class="next" aria-label="Next" title="Next">›</button>
-        </div>
-        <div id="stickerBar" class="bar"><div></div></div>
-        <p id="stickerNote" class="hint"></p>
-        <div id="stickerActions" class="row actions"></div>
-      </div>
+      <div id="stickerLook" class="look" hidden><img id="stickerImg" alt="Preview"></div>
     </section>
     </div>
     <section class="history" aria-label="Your stickers">
@@ -382,7 +360,7 @@
         <button id="stickerZip" class="small">Download all (.zip)</button>
         <button id="stickerSaveAll" class="small" hidden>Save all to folder</button>
       </div>
-      <div id="stickerList" class="stickers"></div>
+      <div id="stickerList" class="lines"></div>
       <p id="stickerEmpty" class="muted">Stickers you make appear here.</p>
     </section>
   </div>
@@ -563,7 +541,7 @@ async function restoreFiles(files) {
     await refresh();
     if (added === 1) restoreLook.show([it.id]);
   }
-  rStatus(added === 1 ? "Added. Press Restore to start." : added + " photos added. Press Restore to start.");
+  rStatus(added === 1 ? "Added. Press play to start." : added + " photos added. Press play to start them all.");
 }
 async function startRestores(ids) {
   // ids: the items to start, or [] for every waiting photo
@@ -621,56 +599,48 @@ function percent(it) {
   if (it.state === "pausing") return 4;
   return 0;
 }
-// ---- buttons for one picture: the same icons in the preview and in the history ----
+// ---- buttons for one picture: the same in every history; everything else is in the form ----
 const ICONS = {
   Download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
-  Frame: '<path d="M22 6H2"/><path d="M22 18H2"/><path d="M6 2v20"/><path d="M18 2v20"/>',
-  Sticker: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M14.5 3v4.500a2 2 0 0 0 2 2H21"/><path d="M8 13h.01"/><path d="M15 13h.01"/><path d="M9.500 16.500s.8 1 2.200 1 2.300-1 2.300-1"/>',
-  Outline: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.200 2.450"/><circle cx="12" cy="12" r="4.500" fill="currentColor"/>',
+  Delete: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5"/><path d="M14 11v5"/>',
+  Start: '<path d="m7 4 13 8-13 8z"/>',
+  One: '<path d="m3 5 10 7-10 7z"/><path d="m17 8 3-2v12"/>',
   Redo: '<path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/>',
   Polish: '<path d="m11 4 1.900 5.600 5.600 1.900-5.600 1.900L11 19l-1.900-5.600-5.600-1.900 5.600-1.900z"/><path d="M19 16v5"/><path d="M16.500 18.500h5"/>',
-  Delete: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5"/><path d="M14 11v5"/>',
+  Frame: '<path d="M22 6H2"/><path d="M22 18H2"/><path d="M6 2v20"/><path d="M18 2v20"/>',
+  Sticker: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M14.5 3v4.500a2 2 0 0 0 2 2H21"/><path d="M8 13h.01"/><path d="M15 13h.01"/><path d="M9.500 16.500s.8 1 2.200 1 2.300-1 2.300-1"/>',
   Cancel: '<path d="m6 6 12 12"/><path d="M18 6 6 18"/>',
-  Restore: '<path d="m7 4 13 8-13 8z"/>',
+  Choose: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  Folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.500v5"/><path d="m9.500 13.500 2.500 2.500 2.500-2.500"/>',
+  Reset: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/>',
+  Edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+  Save: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  Add: '<path d="M12 5v14"/><path d="M5 12h14"/>',
 };
+function setIcon(button, name, tip) {
+  button.title = tip;
+  button.setAttribute("aria-label", tip);
+  if (button.dataset.drawn === name) return;
+  button.dataset.drawn = name;
+  button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+    'stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+}
+document.querySelectorAll("[data-icon]").forEach((b) => setIcon(b, b.dataset.icon, b.title));
 function fillActions(box, it) {
-  const waiting = it.state === WAITING && items.filter((i) => i.state === WAITING).length > 1;
-  const key = [it.id, it.state, it.border, waiting, config.can_restore, config.can_cutout, config.can_cartoon].join();
+  const key = it.state;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.innerHTML = "";
   const add = (name, tip, fn, primary) => {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "icon" + (primary ? " primary" : ""); b.title = tip;
-    b.setAttribute("aria-label", name);
-    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
-      'stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+    b.type = "button"; b.className = "icon" + (primary ? " primary" : "");
+    setIcon(b, name, tip);
     b.addEventListener("click", fn); box.append(b);
     return b;
   };
-  const done = it.state === "done", ended = FINAL.includes(it.state);
-  if (done) add("Download", "Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
-  if (it.kind === "restore") {
-    if (done) add("Frame", "Frame this photo", () => framePhoto(it.id));
-    if (done && config.can_cutout) add("Sticker", "Make a sticker", () => stickerFromRestore(it));
-    // the model picked in the form, as for Restore; the first result stays
-    if (ended && config.can_restore) add("Redo", "Redo with the chosen model", () => { toPreview("restore"); startRestores([it.id]); }, !done);
-    if (waiting && config.can_restore) add("Restore", "Restore only this one", () => startRestores([it.id]), true);
-  }
-  if (it.kind === "sticker") {
-    if (done) {
-      const outlined = it.border !== false;
-      add("Outline", outlined ? "Without the white outline" : "With a white outline", () => switchOutline(it))
-        .setAttribute("aria-pressed", outlined);  // marked when this one has the outline
-    }
-    if ((it.mode === "cartoon" || it.polish) && ended && config.can_cartoon)
-      add("Redo", "Make another version", () => stickerAgain(it, "again"), !done);
-    if (it.mode === "cutout" && !it.polish && done && config.can_cartoon)
-      add("Polish", "Polish with AI", () => stickerAgain(it, "polish"));
-  }
-  if (active(it)) add("Cancel", "Cancel", async () => { await fetch("api/items/" + it.id + "/cancel", { method: "POST" }); refresh(); });
-  else add("Delete", it.state === WAITING ? "Remove" : "Delete", async () => {
-    if (ended && !confirm(it.kind === "sticker" ? "Delete this sticker?" : "Delete this from the history?")) return;
+  if (it.state === "done") add("Download", "Download", () => { location.href = "api/items/" + it.id + "/file"; }, true);
+  add("Delete", "Delete", async () => {
+    if (!confirm(it.kind === "sticker" ? "Delete this sticker?" : "Delete this from the history?")) return;
     await fetch("api/items/" + it.id, { method: "DELETE" }); refresh();
   });
 }
@@ -678,7 +648,7 @@ function fillActions(box, it) {
 // ---- preview: the picture being worked on, with arrows when there are more ----
 // ids: what it holds, oldest first; everything not finished yet is always among them.
 // picked: address of a picture chosen but not used yet, which comes first.
-function makeLook(name, kind) {
+function makeLook(name, kind, onShow) {
   const el = (part) => $(name + part), idle = el("Placeholder").textContent;
   const look = { ids: [], cur: null, at: 0, picked: "" };
   look.show = (ids, cur = ids[ids.length - 1]) => { look.ids = ids; look.cur = cur; look.draw(); };
@@ -702,14 +672,17 @@ function makeLook(name, kind) {
       el("Placeholder").textContent = idle; el("Placeholder").classList.add("idle");
     }
     img.className = !it ? "" : it.state === "done" ? (kind === "sticker" ? "sticker" : "") : active(it) ? "making" : "";
-    el("Prev").hidden = !look.at;
-    el("Next").hidden = look.at >= list.length - 1;
+    el("Pager").hidden = list.length < 2;
+    el("Count").textContent = (look.at + 1) + " of " + list.length;
+    el("Prev").disabled = !look.at;
+    el("Next").disabled = look.at >= list.length - 1;
     el("Bar").hidden = !it || !active(it);
     el("Bar").firstElementChild.style.width = it ? percent(it) + "%" : 0;
-    el("Note").textContent = [list.length > 1 ? (look.at + 1) + " of " + list.length : "", it ? describe(it) : ""].filter(Boolean).join(" · ");
+    el("Note").textContent = it && !(kind === "sticker" && it.state === "done") ? describe(it) : "";
     el("Note").hidden = !el("Note").textContent;
-    el("Actions").hidden = !it;
-    if (it) fillActions(el("Actions"), it);
+    const fresh = look.it !== it && (!look.it || !it || look.it.id !== it.id);
+    look.it = it;
+    onShow(it, fresh);
     document.querySelectorAll("#" + name + "List > *").forEach((row) => row.classList.toggle("on", !!it && row.dataset.id === it.id));
   };
   el("Prev").addEventListener("click", () => look.step(-1));
@@ -721,7 +694,57 @@ function makeLook(name, kind) {
   });
   return look;
 }
-const restoreLook = makeLook("restore", "restore"), stickerLook = makeLook("sticker", "sticker");
+const show = (id, on) => { $(id).hidden = !on; };
+const restoreLook = makeLook("restore", "restore", (it) => {
+  const waiting = items.filter((i) => i.kind === "restore" && i.state === WAITING).length;
+  const done = !!it && it.state === "done", ended = !!it && FINAL.includes(it.state);
+  $("restorePickName").textContent = it ? it.name || "photo" : "None chosen";
+  show("restoreAll", !it || it.state === WAITING);
+  $("restoreAll").disabled = !waiting;
+  setIcon($("restoreAll"), "Start", waiting > 1 ? "Restore all " + waiting + " photos" : "Restore");
+  show("restoreOne", !!it && it.state === WAITING && waiting > 1);
+  show("restoreRemove", !!it && it.state === WAITING);
+  show("restoreCancel", !!it && active(it));
+  show("restoreDownload", done); show("restoreFrame", done); show("restoreSticker", done && config.can_cutout);
+  show("restoreRedo", ended && config.can_restore);
+});
+const stickerLook = makeLook("sticker", "sticker", (it, fresh) => {
+  const done = !!it && it.state === "done", ended = !!it && FINAL.includes(it.state);
+  const plain = !!it && it.mode === "cutout" && !it.polish;
+  $("stickerPickName").textContent = it ? it.name || "picture" : sticker.from ? sticker.from.name || "photo" :
+    $("stickerPhoto").files.length ? $("stickerPhoto").files[0].name : "None chosen";
+  if (it && fresh) {  // the form shows how this one was made
+    sticker.stylePicked = false;
+    $("stickerMode").value = it.mode;
+    const i = settings.sticker_styles ? settings.sticker_styles.findIndex((s) => s.name === it.style) : -1;
+    if (i >= 0) $("stickerStyle").value = i;
+    $("stickerBorder").checked = it.border !== false;
+    if (it.mode === "cutout") $("stickerPolish").checked = !!it.polish;
+    showStickerForm();
+  }
+  show("stickerMake", !it);
+  show("stickerCancel", !!it && active(it));
+  show("stickerDownload", done);
+  show("stickerRedo", ended && config.can_cartoon);
+  setIcon($("stickerRedo"), plain ? "Polish" : "Redo", plain ? "Polish with AI" : "Make another version");
+});
+const download = (it) => { location.href = "api/items/" + it.id + "/file"; };
+const drop = async (it, how) => { await fetch("api/items/" + it.id + (how ? "/cancel" : ""), { method: how ? "POST" : "DELETE" }); refresh(); };
+$("restoreDownload").addEventListener("click", () => download(restoreLook.it));
+$("restoreRedo").addEventListener("click", () => startRestores([restoreLook.it.id]));
+$("restoreOne").addEventListener("click", () => startRestores([restoreLook.it.id]));
+$("restoreRemove").addEventListener("click", () => drop(restoreLook.it));
+$("restoreCancel").addEventListener("click", () => drop(restoreLook.it, true));
+$("restoreFrame").addEventListener("click", () => framePhoto(restoreLook.it.id));
+$("restoreSticker").addEventListener("click", () => stickerFromRestore(restoreLook.it));
+$("stickerDownload").addEventListener("click", () => download(stickerLook.it));
+$("stickerCancel").addEventListener("click", () => drop(stickerLook.it, true));
+$("stickerRedo").addEventListener("click", () => {
+  const it = stickerLook.it;
+  stickerAgain(it, it.mode === "cutout" && !it.polish ? "polish" : "again");
+});
+for (const [pick, input] of [["restorePick", "restoreFiles"], ["photoPick", "photo"], ["stickerPick", "stickerPhoto"]])
+  $(pick + "Choose").addEventListener("click", () => $(input).click());
 function toPreview(name) {
   const box = name === "card" ? document.querySelector("#portraitTab .preview") : $(name + "Preview");
   setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
@@ -770,14 +793,11 @@ async function refresh() {
     const of = (kind) => items.filter((i) => i.kind === kind);
     renderList("restore", of("restore"), "item");
     renderList("card", of("card"), "item");
-    renderList("sticker", of("sticker"), "tile");
+    renderList("sticker", of("sticker"), "item");
     $("stickerBulk").hidden = !of("sticker").some((i) => i.state === "done");
     restoreLook.draw(); stickerLook.draw();
     for (const [kind, say] of [["restore", rStatus], ["sticker", stStatus]])
       if (working.has(kind) && !of(kind).some(active)) { working.delete(kind); say(""); }
-    const waiting = of("restore").filter((i) => i.state === WAITING).length;
-    $("restoreAll").disabled = !waiting;
-    $("restoreAll").textContent = waiting > 1 ? "Restore " + waiting + " photos" : "Restore";
   } catch {}
 }
 function poll() {
@@ -792,7 +812,9 @@ async function framePhoto(itemId) {
   const f = new FormData(); f.append("item", itemId);
   const res = await fetch("api/photo/from-item", { method: "POST", body: f });
   if (!res.ok) return status(await errorText(res), true);
-  startSession((await res.json()).id);
+  const opened = await res.json();
+  $("photoPickName").textContent = opened.name;
+  startSession(opened.id);
 }
 
 async function openFramed(itemId) {
@@ -802,7 +824,8 @@ async function openFramed(itemId) {
   const f = new FormData(); f.append("item", itemId);
   const res = await fetch("api/photo/from-item", { method: "POST", body: f });
   if (!res.ok) return status(await errorText(res), true);
-  const { id, edit } = await res.json();
+  const { id, edit, name } = await res.json();
+  $("photoPickName").textContent = name;
   if (edit.layout === "custom") {
     const i = settings.custom_layouts.findIndex((c) => c.width === edit.width && c.height === edit.height);
     $("layout").value = i >= 0 ? "saved:" + i : "new";
@@ -839,15 +862,14 @@ function showStickerForm() {
   $("polishBox").hidden = !(stickerMode() === "cutout" && config.can_cartoon);
   $("stickerQualityBox").hidden = !(choicesShown.stickerQuality && config.can_cartoon &&
                                     (stickerMode() === "cartoon" || polishing()));
-  $("stickerPhoto").parentElement.hidden = !!sticker.from;
-  $("stickerFrom").hidden = !sticker.from;
-  if (sticker.from) $("stickerFromName").textContent = "Restored photo: " + (sticker.from.name || "photo");
+  if (!stickerLook.it) stickerLook.draw();
   $("stickerMake").disabled = !(sticker.from || $("stickerPhoto").files.length);
 }
 $("stickerMode").addEventListener("change", showStickerForm);
-$("stickerPhoto").addEventListener("change", () => { stStatus(""); showStickerForm(); });
-$("stickerFromClear").addEventListener("click", () => { sticker.from = null; showStickerForm(); });
-$("stickerBorder").addEventListener("change", () => { settings.sticker_border = $("stickerBorder").checked; saveSettings(); });
+$("stickerPhoto").addEventListener("change", () => { sticker.from = null; stStatus(""); showStickerForm(); });
+$("stickerBorder").addEventListener("change", () => {
+  if (stickerLook.it && stickerLook.it.state === "done") return switchOutline(stickerLook.it);
+  settings.sticker_border = $("stickerBorder").checked; saveSettings(); });
 $("stickerPolish").addEventListener("change", () => {
   settings.sticker_polish = $("stickerPolish").checked; saveSettings(); showStickerForm();
 });
@@ -857,7 +879,7 @@ function fillPolish() {
 }
 $("polishEditBtn").addEventListener("click", () => {
   $("polishEdit").hidden = !$("polishEdit").hidden;
-  $("polishEditBtn").textContent = $("polishEdit").hidden ? "Edit" : "Close";
+  setIcon($("polishEditBtn"), ...($("polishEdit").hidden ? ["Edit", "Edit polish instructions"] : ["Cancel", "Close"]));
 });
 $("polishSave").addEventListener("click", async () => {
   if (!$("polishPrompt").value.trim()) return stStatus("Describe what the AI should do first.", true);
@@ -887,11 +909,12 @@ function fillStyleEditor() {
   $("styleDelete").disabled = settings.sticker_styles.length < 2;
 }
 $("stickerStyle").addEventListener("change", () => {
+  sticker.stylePicked = true;
   settings.sticker_style = Number($("stickerStyle").value); saveSettings(); fillStyleEditor();
 });
 $("styleEditBtn").addEventListener("click", () => {
   $("styleEdit").hidden = !$("styleEdit").hidden;
-  $("styleEditBtn").textContent = $("styleEdit").hidden ? "Edit" : "Close";
+  setIcon($("styleEditBtn"), ...($("styleEdit").hidden ? ["Edit", "Edit styles"] : ["Cancel", "Close"]));
 });
 function styleFromEditor() {
   return { name: $("styleName").value.trim() || "My style", prompt: $("stylePrompt").value.trim(), avoid: $("styleAvoid").value.trim() };
@@ -972,9 +995,12 @@ let switching = false;
 async function switchOutline(it) {
   // the same sticker with or without the outline, as another version
   if (switching) return;
-  switching = true;
+  switching = $("stickerBorder").disabled = true;
   toPreview("sticker");
-  try { await makeOutline(it); } finally { switching = false; }
+  try { await makeOutline(it); } finally {
+    switching = $("stickerBorder").disabled = false;
+    if (stickerLook.it) $("stickerBorder").checked = stickerLook.it.border !== false;
+  }
 }
 async function makeOutline(it) {
   stStatus("Changing the outline…");
@@ -991,6 +1017,9 @@ async function stickerAgain(it, path) {
   stStatus("Adding to the queue…");
   const f = new FormData();
   f.append("quality", chosenQuality("stickerQuality"));
+  // the style in the form; left out when this one's own style is gone and no other was picked
+  if (it.mode === "cartoon" && (sticker.stylePicked || settings.sticker_styles.some((s) => s.name === it.style)))
+    f.append("style", $("stickerStyle").value);
   const r = await postWithPause("api/stickers/" + it.id + "/" + path, f);
   if (r.cancelled) return stStatus("Cancelled.");
   if (r.error) return stStatus(r.error, true);
@@ -1168,7 +1197,7 @@ async function render(preview = false) {
     state.url = url;
     state.shown = used;
     applyTransform();
-    $("stage").hidden = false; $("hint").hidden = false;
+    $("stage").hidden = false;
     $("placeholder").hidden = true;
     $("download").disabled = false; $("save").disabled = false; $("reset").disabled = false;
   } finally {
@@ -1254,6 +1283,7 @@ $("photo").addEventListener("change", async () => {
   const file = $("photo").files[0];
   if (!file) return;
   $("download").disabled = true; $("save").disabled = true;
+  $("photoPickName").textContent = file.name;
   status("Finding the face…");
   const f = new FormData(); f.append("photo", file);
   const res = await fetch("api/photo", { method: "POST", body: f });
@@ -1283,7 +1313,7 @@ function applyConfig(c) {
   Object.assign(config, c);
   $("save").hidden = !c.can_save;
   $("restoreOff").hidden = c.can_restore;
-  $("restorePick").hidden = $("restoreAll").parentElement.hidden = !c.can_restore;
+  $("restorePick").hidden = $("restoreMain").hidden = !c.can_restore;
   $("signOut").hidden = !c.auth;
   $("stickerSaveAll").hidden = !c.can_save;
   $("stickerOff").hidden = c.can_cutout;

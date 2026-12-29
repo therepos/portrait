@@ -196,6 +196,13 @@ def test_cartoon_queues_one_sticker_with_the_chosen_style(client, monkeypatch):
     made = [store.load(i["id"]) for i in r.json()["items"]]
     assert len(made) == 1 and jobs.on_gpu(made[0]) and made[0]["prompt"] == "draw it" and made[0]["style"] == "Mine"
 
+    # again: the same style, or another one picked since
+    client.put("/api/settings", json={"sticker_styles": [{"name": "Other", "prompt": "paint it"}]})
+    same = store.load(client.post(f"/api/stickers/{made[0]['id']}/again").json()["id"])
+    other = store.load(client.post(f"/api/stickers/{made[0]['id']}/again", data={"style": "0"}).json()["id"])
+    assert (same["style"], same["prompt"], same["avoid"]) == ("Mine", "draw it", "photo")
+    assert (other["style"], other["prompt"]) == ("Other", "paint it") and other["mode"] == "cartoon"
+
 
 def test_finished_stickers_never_expire(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "ITEMS", tmp_path / "items")
