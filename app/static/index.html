@@ -56,7 +56,7 @@
   .times { color: var(--muted); padding-top: 22px; }
   .switch { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 15px; }
   .switch input { width: 18px; height: 18px; margin: 0; }
-  input[type=range] { width: 100%; }
+  input[type=range] { margin: 0; width: 100%; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text);
            border-radius: 8px; padding: 10px 14px; cursor: pointer;
@@ -140,7 +140,7 @@
   .look img.sticker { width: 512px; aspect-ratio: 1; object-fit: contain;
                       background: repeating-conic-gradient(var(--thumb) 0 25%, var(--bg) 0 50%) 0 0 / 32px 32px; }
   .look img.making { opacity: .6; }
-  .picked { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+  .picked { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); font-size: 14px; color: var(--muted); }
   .picked .row { flex-wrap: nowrap; }
   .picked .row span { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .panel .icon { width: 42px; height: 41px; }  /* as tall as the drop-downs */
@@ -480,6 +480,28 @@ function minutes(sec) {
   return "about " + Math.round(sec / 60) + " min";
 }
 
+// An open list is as wide as its longest choice, so long ones are cut to fit their column.
+// Only the label shown is cut: option.text stays whole.
+const pen = document.createElement("canvas").getContext("2d");
+function fitOptions(sel) {
+  if (!sel.clientWidth) return;  // on a hidden tab: done when it shows
+  const css = getComputedStyle(sel);
+  pen.font = css.fontWeight + " " + css.fontSize + " " + css.fontFamily;
+  for (const o of sel.options) {
+    // room for the list's own padding, a group's indent and a scrollbar
+    const room = sel.clientWidth - 40 - (o.parentNode === sel ? 0 : 20) - (sel.options.length > 15 ? 20 : 0);
+    if (pen.measureText(o.text).width <= room) { o.removeAttribute("label"); continue; }
+    let n = o.text.length;
+    while (n > 1 && pen.measureText(o.text.slice(0, n) + "…").width > room) n--;
+    o.label = o.text.slice(0, n).trimEnd() + "…";
+  }
+}
+const resized = new ResizeObserver((list) => list.forEach((e) => fitOptions(e.target)));
+document.querySelectorAll("select").forEach((sel) => {
+  resized.observe(sel);
+  new MutationObserver(() => fitOptions(sel)).observe(sel, { childList: true, subtree: true });
+});
+
 // ---- asking before pausing another program on the GPU ----
 function storedAllow() {
   try { return localStorage.getItem("portrait.alwaysPause") === "1"; } catch { return false; }
@@ -501,13 +523,14 @@ function askToPause(info) {
 const QUALITY_WORDS = { fast: "Fast", best: "Best quality", openrouter: "OpenRouter" };
 const qualityWord = (q) => (config.quality && config.quality.labels && config.quality.labels[q]) || QUALITY_WORDS[q];
 const choicesShown = {};
+const shortModel = (name) => name.replace(/ \([^()]*\)$/, "");  // without "(Gemini 3 Pro Image)"
 function modelChoices() {
   const out = [], q = config.quality;
   if (q && config.can_local) {
     for (const k of ["fast", "best"]) out.push({ value: k, label: qualityWord(k) + " · " + minutes(q.seconds[k]) });
   } else if (config.can_local) out.push({ value: "", label: "This server" });
   const o = config.openrouter;
-  if (o) out.push(o.saved ? { value: "openrouter", label: "OpenRouter · " + (o.model_name || o.model) } :
+  if (o) out.push(o.saved ? { value: "openrouter", label: "OpenRouter · " + shortModel(o.model_name || o.model) } :
                             { value: "addkey", label: "OpenRouter · add API key…" });
   return out;
 }
@@ -1370,7 +1393,7 @@ function fillOpenRouter() {
     const group = document.createElement("optgroup");
     group.label = label;
     for (const m of orModels.filter((m) => !!m.open === open))
-      group.append(new Option(m.name + (m.id === o.default_model ? " (suggested)" : ""), m.id));
+      group.append(new Option(m.id === o.default_model ? shortModel(m.name) + " (suggested)" : m.name, m.id));
     if (group.children.length) sel.append(group);
   }
   if (o.model && !orModels.some((m) => m.id === o.model)) sel.prepend(new Option(o.model_name || o.model, o.model));
