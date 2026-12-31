@@ -19,7 +19,7 @@ portrait
 
 - **AGENTS.md** - how the app is built and the rules it follows.
 - **workflows** - on every change to `main`, GitHub tests the app and publishes `ghcr.io/therepos/portrait:latest`.
-- **docker-compose.yml** - a sample stack: the page opens at `http://<host-ip>:8080`.
+- **docker-compose.yml** - a sample stack: the page opens at `http://<host-ip>:3415`.
 - **app** - the web app and the GPU helper, both in the one image.
 
 ## App

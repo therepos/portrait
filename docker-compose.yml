@@ -4,7 +4,7 @@ services:
     container_name: portrait
     restart: unless-stopped
     ports:
-      - "8080:8000"
+      - "3415:8000"
     environment:
       # Sign-in (required unless ALLOW_NO_LOGIN is true):
       AUTH_USERNAME: me
