@@ -1,7 +1,7 @@
 # Notes for anyone changing this app
 
-For people and coding agents. The README covers using and deploying the app; this file
-covers how it is built and the rules it follows.
+For people and coding agents. The README is the owner's recall notes; this file
+covers how the app is built and the rules it follows.
 
 <!-- BEGIN shared: only edit in therepos/.github -->
 ## Shared rules
@@ -220,3 +220,25 @@ docker run --rm -p 8080:8000 -e ALLOW_NO_LOGIN=true portrait:local   # try it
 - Commit messages: a short summary line, then what changed and why. Commit with the
   GitHub no-reply email, not a personal address.
 - Pin dependency versions in `requirements.txt`.
+
+## Releases and local run
+
+Moved from the old README.
+
+```sh
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Every push to `main` builds and publishes `ghcr.io/therepos/portrait:latest`
+(amd64 and arm64) after a smoke test. Tag `vX.Y.Z` to publish a versioned image.
+
+## Bundled assets
+
+| File | Source | Licence |
+|---|---|---|
+| `texgyreheros-bold.otf` | TeX Gyre Heros (Helvetica-style) | GUST Font License |
+| `NotoSansTC-Bold.otf` | Noto Sans CJK TC | SIL Open Font License 1.1 |
+| `face_detection_yunet.onnx` | OpenCV Zoo YuNet | MIT |
+| `realesrgan-x4-anime6b.onnx` | Real-ESRGAN `RealESRGAN_x4plus_anime_6B`, converted to ONNX | BSD 3-Clause |
+| `/models/isnet-anime.onnx` (downloaded at build) | SkyTNT anime-segmentation (ISNet), as published by rembg | Apache 2.0 |
